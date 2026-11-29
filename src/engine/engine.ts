@@ -71,7 +71,7 @@ export class Engine {
   private dirty: Rect | null = null;
   private overlayDirty = true;
   private raf = 0;
-  private gesture: { kind: 'tool' | 'live' | 'pan' | 'pick' | 'scrub'; data?: any } | null = null;
+  private gesture: { kind: 'tool' | 'live' | 'pan' | 'pick' | 'scrub' | 'resize'; data?: any } | null = null;
   private pointerId = -1;
   hover: PointerInfo | null = null;
   spaceHeld = false;
@@ -340,6 +340,14 @@ export class Engine {
       this.updateCursor(true);
       return;
     }
+    const liveHit = this.live ? this.live.hit(info.sx, info.sy) : null;
+    const ph = !liveHit && e.button === 0 ? this.pageHandleAt(info.sx, info.sy) : null;
+    if (ph) {
+      this.commitLive();
+      this.gesture = { kind: 'resize', data: { h: ph, x0: 0, y0: 0, x1: this.page.width, y1: this.page.height } };
+      this.requestOverlay();
+      return;
+    }
     const paintish = tool === 'brush' || tool === 'eraser' || tool === 'fill' || tool === 'shape' || tool === 'text';
     if (e.altKey && paintish && !this.live) {
       if (e.button === 2) {
@@ -436,6 +444,20 @@ export class Engine {
       case 'tool':
         this.tools[this.cfg.tool()].move(info);
         break;
+      case 'resize': {
+        const d = g.data,
+          h: string = d.h;
+        const { width: W, height: H } = this.page;
+        const x = Math.round(info.x),
+          y = Math.round(info.y);
+        if (h.includes('e')) d.x1 = Math.max(1, Math.min(MAX_SIDE, x));
+        if (h.includes('s')) d.y1 = Math.max(1, Math.min(MAX_SIDE, y));
+        if (h.includes('w')) d.x0 = Math.min(W - 1, Math.max(W - MAX_SIDE, x));
+        if (h.includes('n')) d.y0 = Math.min(H - 1, Math.max(H - MAX_SIDE, y));
+        this.emit('resizing', { w: d.x1 - d.x0, h: d.y1 - d.y0 });
+        this.requestOverlay();
+        break;
+      }
     }
     void raw;
   }
@@ -458,6 +480,20 @@ export class Engine {
       case 'scrub':
         if (!g.data.moved) this.pickAt(g.data.info, 'secondary');
         break;
+      case 'resize': {
+        const d = g.data;
+        const w = d.x1 - d.x0,
+          h = d.y1 - d.y0;
+        if (w !== this.page.width || h !== this.page.height || d.x0 || d.y0) {
+          this.resizePage(w, h, -d.x0, -d.y0, w * h > this.page.width * this.page.height ? 'expand canvas' : 'crop canvas');
+          // keep the drawing where it was on screen
+          this.vp.tx += d.x0 * this.vp.scale;
+          this.vp.ty += d.y0 * this.vp.scale;
+          this.applyView();
+        }
+        this.emit('resizing', null);
+        break;
+      }
     }
     this.guides = [];
     this.updateCursor();
@@ -495,11 +531,77 @@ export class Engine {
     if (grabbing || this.gesture?.kind === 'pan') c = 'grabbing';
     else if (this.spaceHeld) c = 'grab';
     else if (this.altHeld && this.isPaintish()) c = 'none';
+    else if (this.gesture?.kind === 'resize') c = HANDLE_CURSOR[this.gesture.data.h];
+    else if (this.hover && !this.gesture && !(this.live && this.live.hit(this.hover.sx, this.hover.sy)) && this.pageHandleAt(this.hover.sx, this.hover.sy))
+      c = HANDLE_CURSOR[this.pageHandleAt(this.hover.sx, this.hover.sy)!];
     else if (this.live && this.hover) {
       const h = this.live.hit(this.hover.sx, this.hover.sy);
       c = h ? (this.live.cursorFor?.(h) ?? 'move') : tool.cursor();
     } else c = tool.cursor();
     if (this.stage.style.cursor !== c) this.stage.style.cursor = c;
+  }
+
+  /** Screen positions of the canvas-size handles, just outside the page edge. */
+  pageHandles(): Record<string, { x: number; y: number }> {
+    const vp = this.vp;
+    const a = vp.toScreen(0, 0),
+      b = vp.toScreen(this.page.width, this.page.height);
+    const o = 6,
+      mx = (a.x + b.x) / 2,
+      my = (a.y + b.y) / 2;
+    return {
+      nw: { x: a.x - o, y: a.y - o },
+      n: { x: mx, y: a.y - o },
+      ne: { x: b.x + o, y: a.y - o },
+      e: { x: b.x + o, y: my },
+      se: { x: b.x + o, y: b.y + o },
+      s: { x: mx, y: b.y + o },
+      sw: { x: a.x - o, y: b.y + o },
+      w: { x: a.x - o, y: my },
+    };
+  }
+
+  pageHandleAt(sx: number, sy: number): string | null {
+    if (!this.cfg.prefs().canvasHandles) return null;
+    for (const [k, p] of Object.entries(this.pageHandles())) if (Math.abs(p.x - sx) <= 7 && Math.abs(p.y - sy) <= 7) return k;
+    return null;
+  }
+
+  private drawPageHandles(g: CanvasRenderingContext2D, dpr: number) {
+    const resizing = this.gesture?.kind === 'resize' ? this.gesture.data : null;
+    if (!this.cfg.prefs().canvasHandles && !resizing) return;
+    g.save();
+    g.scale(dpr, dpr);
+    const hot = this.hover && !this.gesture ? this.pageHandleAt(this.hover.sx, this.hover.sy) : null;
+    for (const [k, p] of Object.entries(this.pageHandles())) {
+      const on = k === hot || resizing?.h === k;
+      g.fillStyle = '#0D0C0A';
+      g.fillRect(Math.round(p.x) - 4, Math.round(p.y) - 4, 8, 8);
+      g.fillStyle = on ? '#E3241B' : '#ECE6CC';
+      g.fillRect(Math.round(p.x) - 3, Math.round(p.y) - 3, 6, 6);
+    }
+    if (resizing) {
+      const a = this.vp.toScreen(resizing.x0, resizing.y0),
+        b = this.vp.toScreen(resizing.x1, resizing.y1);
+      g.setLineDash([5, 4]);
+      g.lineWidth = 1;
+      g.strokeStyle = '#0D0C0A';
+      g.strokeRect(Math.round(a.x) + 0.5, Math.round(a.y) + 0.5, Math.round(b.x - a.x), Math.round(b.y - a.y));
+      g.strokeStyle = '#E3241B';
+      g.lineDashOffset = 4.5;
+      g.strokeRect(Math.round(a.x) + 0.5, Math.round(a.y) + 0.5, Math.round(b.x - a.x), Math.round(b.y - a.y));
+      g.setLineDash([]);
+      const label = `${resizing.x1 - resizing.x0} × ${resizing.y1 - resizing.y0}`;
+      g.font = '11px "Departure Mono", monospace';
+      const tw = g.measureText(label).width;
+      const lx = Math.round(b.x) + 10,
+        ly = Math.round(b.y) + 10;
+      g.fillStyle = '#0D0C0A';
+      g.fillRect(lx - 4, ly - 12, tw + 8, 17);
+      g.fillStyle = '#7CC7B6';
+      g.fillText(label, lx, ly);
+    }
+    g.restore();
   }
 
   isPaintish() {
@@ -1185,6 +1287,7 @@ export class Engine {
       g.restore();
     }
 
+    this.drawPageHandles(g, dpr);
     this.live?.overlay(g, dpr);
     this.tools[this.cfg.tool()].overlay?.(g, dpr);
 
@@ -1278,6 +1381,17 @@ export class Engine {
     g.restore();
   }
 }
+
+const HANDLE_CURSOR: Record<string, string> = {
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+};
 
 function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
   g.lineWidth = 1;

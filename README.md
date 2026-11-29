@@ -30,6 +30,7 @@ All of these are remappable in Settings → Keys.
 - **Hold to snap:** finish a stroke and keep the button down for ~0.4 s. It becomes a clean line, arc, circle, ellipse, rectangle, triangle or polyline. Keep dragging to scale/rotate; Shift makes it regular. Release and it has handles until you press Enter or do something else.
 - **Snapping:** shapes and moved selections snap to page edges, centre, thirds and earlier shapes. Hold ⌘/Ctrl to suspend.
 - **Palettes:** Shift-click a swatch (or drag the colour chip onto it) to store the current colour. Click the palette name for new / duplicate / rename / reorder / import (.gpl, .hex, pasted hex).
+- **Canvas size:** drag the small squares around the page edge to expand or crop it, like MS Paint. New space takes the paper colour; dragging the left or top edge keeps the drawing in place. Undoable.
 - **Size presets:** right-click a preset key to store the current size in it.
 - **Pages save themselves** about 1.5 s after you stop. The archive holds every page; binned pages empty after 30 days.
 - The unlabeled key under the brushes does something different each day.
@@ -100,6 +101,6 @@ src/ui       panel, keys, picker, archive, settings
 ## Not done yet
 
 - Touch (finger drawing works; pinch and two-finger undo don't) and stylus tilt.
-- Canvas rotation, draggable ruler guides, resizing the page by dragging its edges (resize by number works).
+- Canvas rotation, draggable ruler guides.
 
 Type: TASA Orbiter (Local Remote) and Departure Mono (Helena Zhang), both SIL OFL.

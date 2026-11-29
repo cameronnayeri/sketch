@@ -101,3 +101,46 @@ test('stroke handling stays inside a frame budget', async ({ page }) => {
   // generous: headless software rendering is far slower than a real GPU
   expect(t).toBeLessThan(16);
 });
+
+test('drag page handles to expand and crop the canvas', async ({ page }) => {
+  const { cx, cy } = await centre(page);
+  await page.mouse.move(cx - 50, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 50, cy + 30, { steps: 6 });
+  await page.mouse.up();
+  const n = await ink(page);
+  const handle = (k: string) =>
+    page.evaluate((k) => {
+      const e = (window as any).__sketch.engine;
+      const r = e.stage.getBoundingClientRect();
+      const p = e.pageHandles()[k];
+      return { x: r.left + p.x, y: r.top + p.y, scale: e.vp.scale, w: e.page.width, h: e.page.height };
+    }, k);
+  const size = () => page.evaluate(() => [(window as any).__sketch.engine.page.width, (window as any).__sketch.engine.page.height]);
+
+  // bottom-right outward by 100 screen px
+  let h = await handle('se');
+  await page.mouse.move(h.x, h.y);
+  await page.mouse.down();
+  await page.mouse.move(h.x + 100, h.y + 60, { steps: 5 });
+  await page.mouse.up();
+  const [w1, h1] = await size();
+  expect(w1).toBeGreaterThan(h.w);
+  expect(h1).toBeGreaterThan(h.h);
+  expect(await ink(page)).toBe(n);
+
+  // left edge outward: content shifts right, nothing lost
+  h = await handle('w');
+  await page.mouse.move(h.x, h.y);
+  await page.mouse.down();
+  await page.mouse.move(h.x - 40, h.y, { steps: 4 });
+  await page.mouse.up();
+  const [w2] = await size();
+  expect(w2).toBeGreaterThan(w1);
+  expect(await ink(page)).toBe(n);
+
+  // undo twice restores the original size
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect(await size()).toEqual([2400, 1600]);
+});

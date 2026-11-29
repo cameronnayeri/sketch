@@ -77,6 +77,16 @@ export async function initEngine(stage: HTMLElement) {
   e.on('redo', () => sfx.scrub(true));
   e.on('scrub', ({ size }) => sfx.detent(size));
   e.on('clear', () => sfx.powerDown());
+  let lastDetent = 0;
+  e.on('resizing', (r) => {
+    if (!r) return;
+    // a soft tick every 100 px of change
+    const k = Math.floor((r.w + r.h) / 100);
+    if (k !== lastDetent) {
+      lastDetent = k;
+      sfx.detent(16);
+    }
+  });
 
   autosave.onState = (s) => {
     setU('save', s);

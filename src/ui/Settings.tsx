@@ -80,6 +80,15 @@ export function Settings() {
           <Row label="PIXEL-PERFECT" hint="1px pixel brush drops doubled corners">
             <Toggle on={S.prefs.pixelPerfect} set={(v) => setS('prefs', 'pixelPerfect', v)} />
           </Row>
+          <Row label="CANVAS HANDLES" hint="Drag the squares around the page edge to expand or crop it">
+            <Toggle
+              on={S.prefs.canvasHandles}
+              set={(v) => {
+                setS('prefs', 'canvasHandles', v);
+                engine.requestOverlay();
+              }}
+            />
+          </Row>
           <Row label="PIXEL GRID" hint="Shown at 800% and above">
             <Toggle
               on={S.prefs.pixelGrid}

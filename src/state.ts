@@ -17,6 +17,7 @@ export interface Prefs {
   pressureGamma: number;
   snapping: boolean;
   motion: boolean;
+  canvasHandles: boolean;
   fxIntensity: number;
   muted: boolean;
   autoShiny: boolean;
@@ -175,6 +176,7 @@ function defaults(): Persisted {
       pressureGamma: 1,
       snapping: true,
       motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      canvasHandles: true,
       fxIntensity: 2,
       muted: false,
       autoShiny: true,

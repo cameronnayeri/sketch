@@ -42,6 +42,7 @@ export interface EngineConfig {
     pressureGamma: number;
     snapping: boolean;
     motion: boolean;
+    canvasHandles: boolean;
   };
   /** Engine requests to change state owned by the UI. */
   setColor(which: 'primary' | 'secondary', hex: string): void;
@@ -72,4 +73,5 @@ export interface EngineEvents {
   flash: { msg: string };
   scrub: { size: number };
   clear: void;
+  resizing: { w: number; h: number } | null;
 }
