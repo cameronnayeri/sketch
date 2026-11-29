@@ -1,0 +1,231 @@
+import type { Engine, Tool } from '../engine/engine';
+import type { PointerInfo } from '../engine/types';
+import { Bounds, dist, type Pt } from '../engine/geom';
+import { makeSmoother, type Smoother } from '../engine/smoothing';
+import { BRUSHES, type BrushId, type BrushSettings } from '../brushes/brushes';
+import { StrokeBuilder, renderStamps, type PressureMode } from '../brushes/render';
+import { recognize } from '../snap/quickshape';
+import { regularize, transformAbout, type Shape } from '../snap/shape';
+import { LiveShape, type ShapeStyle } from './shape';
+
+/** Freehand brush and eraser, with smoothing and hold-to-snap. */
+export class BrushTool implements Tool {
+  private builder: StrokeBuilder | null = null;
+  private smoother: Smoother | null = null;
+  private bounds = new Bounds();
+  private renderId: BrushId | 'eraser-hard' | 'eraser-soft' = 'marker';
+  private color = '#000000';
+  private opacity = 1;
+  private raw: Pt[] = [];
+  private holdAnchor = { x: 0, y: 0 };
+  private holdStart = 0;
+  private holdTried = false;
+  private lastFlow = 0;
+  private lastPt: PointerInfo | null = null;
+  private length = 0;
+  // hold-to-snap state
+  private snapped: { base: Shape; shape: Shape; anchor: Pt; hold: Pt; style: ShapeStyle; label: string } | null = null;
+  private stroking = false;
+  private settings!: BrushSettings;
+
+  constructor(
+    private e: Engine,
+    private eraser: boolean,
+  ) {}
+
+  cursor() {
+    return 'none';
+  }
+
+  private currentSettings(): { id: BrushId; set: BrushSettings; hard: boolean } {
+    const cfg = this.e.cfg;
+    if (this.eraser) {
+      const er = cfg.eraser();
+      return { id: er.hard ? 'pixel' : 'marker', set: er.settings, hard: er.hard };
+    }
+    const id = cfg.brush();
+    return { id, set: cfg.brushSettings(id), hard: false };
+  }
+
+  down(ev: PointerInfo) {
+    if (!this.e.canPaint()) return;
+    const cfg = this.e.cfg;
+    const { id, set, hard } = this.currentSettings();
+    this.settings = set;
+    this.color = this.eraser ? '#000000' : ev.button === 2 ? cfg.secondary() : cfg.primary();
+    this.opacity = set.opacity;
+    this.renderId = this.eraser ? (hard ? 'eraser-hard' : 'eraser-soft') : id;
+    const pressure: PressureMode = ev.type === 'pen' ? 'real' : set.simPressure ? 'sim' : 'none';
+    const prefs = cfg.prefs();
+    this.builder = new StrokeBuilder(id, set, pressure, this.e.vp.scale, this.eraser, prefs.pixelPerfect, prefs.pressureGamma);
+    this.smoother = makeSmoother(set.smoothing, cfg.smoothMode(), set.smoothAmount, this.e.vp.scale);
+    this.bounds.reset();
+    this.raw = [{ x: ev.x, y: ev.y }];
+    this.holdAnchor = { x: ev.sx, y: ev.sy };
+    this.holdStart = ev.t;
+    this.holdTried = false;
+    this.snapped = null;
+    this.length = 0;
+    this.lastPt = ev;
+    this.lastFlow = performance.now();
+    this.stroking = true;
+    this.e.beginBuffer(this.eraser, this.opacity);
+    const first = this.smoother.start({ x: ev.x, y: ev.y, t: ev.t, p: ev.p });
+    this.draw(this.builder.add(first));
+    if (!this.eraser) cfg.noteColorUsed(this.color);
+  }
+
+  private draw(stamps: ReturnType<StrokeBuilder['add']>) {
+    if (!stamps.length) return;
+    const b = new Bounds();
+    renderStamps(this.e.bctx, this.renderId, this.color, stamps, b);
+    this.bounds.add(b.x0, b.y0);
+    this.bounds.add(b.x1, b.y1);
+    this.e.markDirty(b);
+  }
+
+  move(ev: PointerInfo) {
+    if (!this.stroking || !this.builder || !this.smoother) return;
+    if (this.snapped) return this.moveSnapped(ev);
+    if (this.lastPt) this.length += dist(this.lastPt, ev);
+    this.lastPt = ev;
+    this.raw.push({ x: ev.x, y: ev.y });
+    if (Math.hypot(ev.sx - this.holdAnchor.x, ev.sy - this.holdAnchor.y) > 4) {
+      this.holdAnchor = { x: ev.sx, y: ev.sy };
+      this.holdStart = ev.t;
+      this.holdTried = false;
+      this.lastFlow = performance.now();
+    }
+    for (const p of this.smoother.push({ x: ev.x, y: ev.y, t: ev.t, p: ev.p })) this.draw(this.builder.add(p));
+  }
+
+  tick(now: number) {
+    if (!this.stroking || !this.builder) return false;
+    const prefs = this.e.cfg.prefs();
+    // flow brushes deposit while still
+    if (!this.snapped && BRUSHES[this.builder.brush].flow && !this.eraser) {
+      if (now - this.lastFlow > 24) {
+        this.lastFlow = now;
+        this.draw(this.builder.flowTick());
+      }
+    }
+    if (!this.snapped && prefs.quickShape && !this.holdTried && performance.now() - this.holdStart >= prefs.holdMs && this.raw.length > 4) {
+      // event timestamps share the performance.now() timeline
+      this.holdTried = true;
+      const rec = recognize(this.raw);
+      if (rec) this.enterSnap(rec.shape, rec.label);
+    }
+    return true;
+  }
+
+  private style(): ShapeStyle {
+    return {
+      brush: this.builder!.brush,
+      renderId: this.renderId,
+      settings: { ...this.settings },
+      color: this.color,
+      fillColor: null,
+      mode: 'outline',
+      eraser: this.eraser,
+      opacity: this.opacity,
+    };
+  }
+
+  private enterSnap(shape: Shape, label: string) {
+    const style = this.style();
+    const hold = this.lastPt ? { x: this.lastPt.x, y: this.lastPt.y } : this.raw[this.raw.length - 1];
+    this.snapped = { base: shape, shape, anchor: { ...this.raw[0] }, hold, style, label };
+    // replace the freehand stroke with the clean shape
+    const r = this.bounds.rect(this.e.page.width, this.e.page.height, 4);
+    this.e.bctx.clearRect(0, 0, this.e.buffer.width, this.e.buffer.height);
+    this.e.markDirty(r);
+    this.renderSnapped();
+    this.e.emit('snap', { label });
+  }
+
+  private snapLive: LiveShape | null = null;
+  private renderSnapped() {
+    if (!this.snapped) return;
+    if (!this.snapLive) this.snapLive = new LiveShape(this.e, this.snapped.shape, this.snapped.style, true);
+    this.snapLive.shape = this.snapped.shape;
+    this.snapLive.render();
+  }
+
+  private moveSnapped(ev: PointerInfo) {
+    const s = this.snapped!;
+    this.lastPt = ev;
+    const v0 = { x: s.hold.x - s.anchor.x, y: s.hold.y - s.anchor.y };
+    const v1 = { x: ev.x - s.anchor.x, y: ev.y - s.anchor.y };
+    const l0 = Math.hypot(v0.x, v0.y) || 1;
+    const scale = Math.max(0.05, Math.hypot(v1.x, v1.y) / l0);
+    const dRot = Math.atan2(v1.y, v1.x) - Math.atan2(v0.y, v0.x);
+    let shape = transformAbout(s.base, s.base, s.anchor, scale, dRot);
+    if (ev.shift) shape = regularize(shape);
+    s.shape = shape;
+    this.renderSnapped();
+  }
+
+  up(ev: PointerInfo) {
+    if (!this.stroking || !this.builder || !this.smoother) return;
+    this.stroking = false;
+    if (this.snapped && this.snapLive) {
+      // becomes a normal live shape with handles
+      const live = this.snapLive;
+      this.snapLive = null;
+      live.attached = false;
+      this.snapped = null;
+      this.e.setLive(live);
+      this.builder = null;
+      return;
+    }
+    this.snapLive = null;
+    for (const p of this.smoother.finish()) this.draw(this.builder.add(p));
+    const fin = this.builder.finish();
+    if (fin.rerender) {
+      const r = this.bounds.rect(this.e.page.width, this.e.page.height, 4);
+      if (r) this.e.bctx.clearRect(r.x, r.y, r.w, r.h);
+      this.draw(this.builder.stamps);
+    } else this.draw(fin.extra);
+    const r = this.bounds.rect(this.e.page.width, this.e.page.height, 3);
+    this.e.commitBuffer(r, this.eraser, this.opacity, this.eraser ? 'erase' : 'stroke');
+    this.e.emit('stroke', { length: this.length });
+    this.builder = null;
+    void ev;
+  }
+
+  cancel() {
+    if (!this.stroking) return;
+    this.stroking = false;
+    this.e.endBuffer(this.bounds.rect(this.e.page.width, this.e.page.height, 3));
+  }
+
+  hover() {}
+
+  overlay(g: CanvasRenderingContext2D, dpr: number) {
+    const { set, id } = this.currentSettings();
+    const aliased = this.eraser ? this.e.cfg.eraser().hard : BRUSHES[id].aliased;
+    this.e.drawBrushCursor(g, dpr, set.size, aliased);
+    // pulled string guide
+    if (this.stroking && this.smoother && !this.snapped && set.smoothing && this.e.cfg.smoothMode() === 'string' && this.e.hover) {
+      const b = this.smoother.brush();
+      if (!b) return;
+      const s = this.e.vp.toScreen(b.x, b.y);
+      const h = this.e.hover;
+      g.save();
+      g.scale(dpr, dpr);
+      g.strokeStyle = '#E3241B';
+      g.lineWidth = 1;
+      g.setLineDash([2, 3]);
+      g.beginPath();
+      g.moveTo(s.x, s.y);
+      g.lineTo(h.sx, h.sy);
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = '#E3241B';
+      g.beginPath();
+      g.arc(s.x, s.y, 2.5, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+  }
+}

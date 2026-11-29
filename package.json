@@ -1,0 +1,26 @@
+{
+  "name": "sketch",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/tasa-orbiter": "^5.3.0",
+    "idb": "^8.0.4",
+    "solid-js": "^1.9.20"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^1.2.0",
+    "vite-plugin-solid": "^2.11.17",
+    "vitest": "^5.1.2"
+  }
+}
