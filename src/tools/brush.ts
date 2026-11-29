@@ -21,8 +21,9 @@ export class BrushTool implements Tool {
   private speed = 0;
   private settling = 0;
   /** Current ink pool (mop): grows while the pen rests in one place. */
-  private pool: { x: number; y: number; seed: number; r: number } | null = null;
+  private pool: { x: number; y: number; seed: number; r: number; dripped: number; lastDrip: number } | null = null;
   private pools = false;
+  private randomDrips = false;
   private color = '#000000';
   private opacity = 1;
   private raw: Pt[] = [];
@@ -80,8 +81,10 @@ export class BrushTool implements Tool {
     this.lastPt = ev;
     this.lastFlow = performance.now();
     this.stroking = true;
-    this.drips = !this.eraser && BRUSHES[id].canDrip && set.drips ? new Drips() : null;
     this.pools = !this.eraser && BRUSHES[id].pools;
+    this.randomDrips = !this.eraser && BRUSHES[id].canDrip && set.drips;
+    // pools drip on their own when held long enough, whatever the DRIPS toggle says
+    this.drips = this.randomDrips || this.pools ? new Drips() : null;
     this.pool = null;
     this.lastTick = performance.now();
     this.lastDwellDrip = 0;
@@ -98,7 +101,7 @@ export class BrushTool implements Tool {
     if (!stamps.length) return;
     const b = new Bounds();
     renderStamps(this.e.bctx, this.renderId, this.color, stamps, b);
-    if (this.drips && !this.snapped) {
+    if (this.drips && this.randomDrips && !this.snapped) {
       const now = performance.now();
       const last = stamps[stamps.length - 1];
       this.drips.maybe(last.x, last.y, last.size, this.speed, now);
@@ -139,13 +142,25 @@ export class BrushTool implements Tool {
     if (this.pools && !this.snapped) {
       // ink pools while the marker rests; the splotch grows with the wait
       const still = performance.now() - this.holdStart;
-      const last = this.builder.stamps[this.builder.stamps.length - 1];
-      if (still > 140 && last) this.growPool(last.x, last.y, 1.1 + Math.min(0.55, (still - 140) / 1600));
+      // pool where the pointer actually stopped (not where the smoothed line lags)
+      const last = this.lastPt;
+      if (still > 140 && last) {
+        const t = still - 140;
+        // quick bloom in the first few hundred ms, then a very slow creep
+        this.growPool(last.x, last.y, 1.1 + 0.36 * (1 - Math.exp(-t / 260)) + Math.min(0.3, t / 12000));
+        const p = this.pool;
+        // keep holding and the pool overflows into a drip, then another
+        if (p && this.drips && p.dripped < 3 && t > 1100 + p.dripped * 1500 && now - p.lastDrip > 900) {
+          p.dripped++;
+          p.lastDrip = now;
+          this.drips.spawn(p.x, p.y + p.r * 0.3, p.r * 1.5, 1);
+        }
+      }
     }
     if (this.drips && !this.snapped) {
       // paint pools where the can lingers
       const still = performance.now() - this.holdStart;
-      if (still > 380 && now - this.lastDwellDrip > 520 && this.lastPt) {
+      if (this.randomDrips && !this.pools && still > 380 && now - this.lastDwellDrip > 520 && this.lastPt) {
         this.lastDwellDrip = now;
         this.drips.spawn(this.lastPt.x, this.lastPt.y, this.settings.size, 1.15);
       }
@@ -158,7 +173,8 @@ export class BrushTool implements Tool {
         this.draw(this.builder.flowTick());
       }
     }
-    if (!this.snapped && prefs.quickShape && !this.holdTried && performance.now() - this.holdStart >= prefs.holdMs && this.raw.length > 4) {
+    // on Mop, resting makes ink pool and drip, so it doesn't snap
+    if (!this.snapped && !this.pools && prefs.quickShape && !this.holdTried && performance.now() - this.holdStart >= prefs.holdMs && this.raw.length > 4) {
       // event timestamps share the performance.now() timeline
       this.holdTried = true;
       const rec = recognize(this.raw);
@@ -269,7 +285,7 @@ export class BrushTool implements Tool {
     if (p && Math.hypot(p.x - x, p.y - y) < this.settings.size * 0.5) {
       if (r <= p.r + 0.15) return;
       p.r = r;
-    } else this.pool = { x, y, seed: (Math.random() * 1e9) | 0, r };
+    } else this.pool = { x, y, seed: (Math.random() * 1e9) | 0, r, dripped: 0, lastDrip: 0 };
     const q = this.pool!;
     const b = new Bounds();
     drawBlob(this.e.bctx, q.x, q.y, q.r, q.seed, this.color, b);
