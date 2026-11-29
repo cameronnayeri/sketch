@@ -68,19 +68,31 @@ function ditherMask(d: number, color: string, level: number, px: number, py: num
   return c;
 }
 
-/** Fixed bristle layout for a mop stroke: offsets in units of radius, plus thickness. */
-function bristles(key: number) {
-  const rnd = mulberry(key || 1);
-  const out: { u: number; v: number; w: number }[] = [];
-  // a few fat tufts and many thin hairs; gaps between them read as streaks
-  for (let i = 0; i < 24; i++) {
-    // stratified around the disc so streaks spread across the whole width
-    const a = ((i + rnd() * 0.8) / 24) * Math.PI * 2,
-      rr = 0.25 + 0.75 * Math.pow(rnd(), 0.6);
-    const fat = rnd() < 0.2;
-    out.push({ u: Math.cos(a) * rr, v: Math.sin(a) * rr, w: fat ? 0.14 + rnd() * 0.1 : 0.03 + rnd() * 0.07 });
+/**
+ * A pool of ink: a circle with a few soft lobes so it reads as a splotch, not a
+ * stamp. `seed` keeps the same lobes while the pool grows.
+ */
+export function drawBlob(g: C2D, x: number, y: number, R: number, seed: number, color: string, b: Bounds) {
+  const rnd = mulberry(seed);
+  g.save();
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(x + R, y);
+  g.arc(x, y, R, 0, Math.PI * 2);
+  const lobes = 3 + Math.floor(rnd() * 3);
+  for (let i = 0; i < lobes; i++) {
+    const a = rnd() * Math.PI * 2;
+    // lobes sit mostly inside the circle: a soft bulge, not warts
+    const d = R * (0.22 + rnd() * 0.18);
+    const r = R * (0.72 + rnd() * 0.12);
+    const lx = x + Math.cos(a) * d,
+      ly = y + Math.sin(a) * d;
+    g.moveTo(lx + r, ly);
+    g.arc(lx, ly, r, 0, Math.PI * 2);
   }
-  return out;
+  g.fill();
+  g.restore();
+  b.add(x, y, R * 1.5 + 2);
 }
 
 function gauss(rnd: () => number) {
@@ -146,6 +158,7 @@ export function renderStamps(ctx: C2D, id: BrushId | 'eraser-hard' | 'eraser-sof
       break;
     }
     case 'ink':
+    case 'mop':
     case 'eraser-soft': {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -177,27 +190,6 @@ export function renderStamps(ctx: C2D, id: BrushId | 'eraser-hard' | 'eraser-sof
         for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
         ctx.closePath();
         b.add(s.x, s.y, hw + 1);
-      }
-      ctx.fill();
-      break;
-    }
-    case 'mop': {
-      // solid core plus fixed bristles: the gaps between bristles leave streaks
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      for (const s of stamps) {
-        const r = Math.max(1, s.size / 2);
-        const core = r * 0.22;
-        ctx.moveTo(s.x + core, s.y);
-        ctx.arc(s.x, s.y, core, 0, Math.PI * 2);
-        for (const br of bristles(s.key ?? 1)) {
-          const bx = s.x + br.u * r * 0.92,
-            by = s.y + br.v * r * 0.92;
-          const w = Math.max(0.5, br.w * r);
-          ctx.moveTo(bx + w, by);
-          ctx.arc(bx, by, w, 0, Math.PI * 2);
-        }
-        b.add(s.x, s.y, r + 2);
       }
       ctx.fill();
       break;

@@ -19,6 +19,8 @@ export interface BrushDef {
   flow: boolean;
   /** Paint can run: drips form where the brush lingers. */
   canDrip: boolean;
+  /** Ink pools into round splotches where the stroke starts, rests and ends. */
+  pools: boolean;
   defaults: BrushSettings;
 }
 
@@ -45,7 +47,8 @@ export const BRUSHES: Record<BrushId, BrushDef> = {
     taper: false,
     flow: false,
     canDrip: false,
-    defaults: { ...base, size: 16 },
+    pools: false,
+    defaults: { ...base, size: 20 },
   },
   square: {
     id: 'square',
@@ -58,7 +61,8 @@ export const BRUSHES: Record<BrushId, BrushDef> = {
     taper: false,
     flow: false,
     canDrip: false,
-    defaults: { ...base, size: 16 },
+    pools: false,
+    defaults: { ...base, size: 20 },
   },
   dither: {
     id: 'dither',
@@ -71,7 +75,8 @@ export const BRUSHES: Record<BrushId, BrushDef> = {
     taper: false,
     flow: false,
     canDrip: false,
-    defaults: { ...base, size: 32 },
+    pools: false,
+    defaults: { ...base, size: 20 },
   },
   ink: {
     id: 'ink',
@@ -84,7 +89,8 @@ export const BRUSHES: Record<BrushId, BrushDef> = {
     taper: true,
     flow: false,
     canDrip: false,
-    defaults: { ...base, size: 8, simPressure: true, smoothing: true, smoothAmount: 45 },
+    pools: false,
+    defaults: { ...base, size: 20, simPressure: true, smoothing: true, smoothAmount: 45 },
   },
   tag: {
     id: 'tag',
@@ -97,6 +103,7 @@ export const BRUSHES: Record<BrushId, BrushDef> = {
     taper: false,
     flow: false,
     canDrip: true,
+    pools: false,
     defaults: { ...base, size: 20, smoothing: true, smoothAmount: 20 },
   },
   mop: {
@@ -104,13 +111,14 @@ export const BRUSHES: Record<BrushId, BrushDef> = {
     name: 'MOP',
     aliased: false,
     tip: 'round',
-    spacing: 0.06,
+    spacing: 0.05,
     sizePressure: false,
     alphaPressure: false,
     taper: false,
     flow: false,
     canDrip: true,
-    defaults: { ...base, size: 40, smoothing: true, smoothAmount: 15, drips: true },
+    pools: true,
+    defaults: { ...base, size: 20, smoothing: true, smoothAmount: 20 },
   },
   can: {
     id: 'can',
@@ -123,11 +131,12 @@ export const BRUSHES: Record<BrushId, BrushDef> = {
     taper: false,
     flow: true,
     canDrip: true,
-    defaults: { ...base, size: 48, drips: true },
+    pools: false,
+    defaults: { ...base, size: 20, drips: true },
   },
 };
 
 export const BRUSH_ORDER: BrushId[] = ['pixel', 'square', 'dither', 'ink', 'tag', 'mop', 'can'];
 
-export const SIZE_PRESETS_DEFAULT = [1, 2, 4, 8, 16, 32, 64];
+export const SIZE_PRESETS_DEFAULT = [2, 6, 12, 20, 28, 40, 64];
 export const MAX_SIZE = 500;

@@ -207,9 +207,9 @@ const P: Record<string, () => JSX.Element> = {
   ),
   b_mop: () => (
     <>
-      <path d="M1.5 6.5h13" stroke-width="3.5" stroke-linecap="butt" />
-      <path d="M4 8v4.5M9 8v6M12.5 8v3" stroke-width="1.3" />
-      <circle cx="9" cy="14.2" r="1.1" fill="currentColor" stroke="none" />
+      <path d="M3.5 11.5c2-5 4-6.5 9-7" stroke-width="2.2" stroke-linecap="round" />
+      <circle cx="3.3" cy="11.8" r="2.1" fill="currentColor" stroke="none" />
+      <circle cx="12.6" cy="4.4" r="1.9" fill="currentColor" stroke="none" />
     </>
   ),
   b_can: () => (

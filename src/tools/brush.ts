@@ -3,7 +3,7 @@ import type { PointerInfo } from '../engine/types';
 import { Bounds, dist, type Pt } from '../engine/geom';
 import { makeSmoother, type Smoother } from '../engine/smoothing';
 import { BRUSHES, type BrushId, type BrushSettings } from '../brushes/brushes';
-import { StrokeBuilder, renderStamps, type PressureMode } from '../brushes/render';
+import { StrokeBuilder, renderStamps, drawBlob, type PressureMode } from '../brushes/render';
 import { recognize } from '../snap/quickshape';
 import { regularize, transformAbout, type Shape } from '../snap/shape';
 import { LiveShape, type ShapeStyle } from './shape';
@@ -20,6 +20,9 @@ export class BrushTool implements Tool {
   private lastDwellDrip = 0;
   private speed = 0;
   private settling = 0;
+  /** Current ink pool (mop): grows while the pen rests in one place. */
+  private pool: { x: number; y: number; seed: number; r: number } | null = null;
+  private pools = false;
   private color = '#000000';
   private opacity = 1;
   private raw: Pt[] = [];
@@ -78,12 +81,16 @@ export class BrushTool implements Tool {
     this.lastFlow = performance.now();
     this.stroking = true;
     this.drips = !this.eraser && BRUSHES[id].canDrip && set.drips ? new Drips() : null;
+    this.pools = !this.eraser && BRUSHES[id].pools;
+    this.pool = null;
     this.lastTick = performance.now();
     this.lastDwellDrip = 0;
     this.speed = 0;
     this.e.beginBuffer(this.eraser, this.opacity);
     const first = this.smoother.start({ x: ev.x, y: ev.y, t: ev.t, p: ev.p });
     this.draw(this.builder.add(first));
+    // the cap touches down: a small splotch where the stroke starts
+    if (this.pools) this.growPool(ev.x, ev.y, 1.12);
     if (!this.eraser) cfg.noteColorUsed(this.color);
   }
 
@@ -129,6 +136,12 @@ export class BrushTool implements Tool {
     const prefs = this.e.cfg.prefs();
     const dt = Math.min(64, now - this.lastTick);
     this.lastTick = now;
+    if (this.pools && !this.snapped) {
+      // ink pools while the marker rests; the splotch grows with the wait
+      const still = performance.now() - this.holdStart;
+      const last = this.builder.stamps[this.builder.stamps.length - 1];
+      if (still > 140 && last) this.growPool(last.x, last.y, 1.1 + Math.min(0.55, (still - 140) / 1600));
+    }
     if (this.drips && !this.snapped) {
       // paint pools where the can lingers
       const still = performance.now() - this.holdStart;
@@ -172,6 +185,7 @@ export class BrushTool implements Tool {
     const hold = this.lastPt ? { x: this.lastPt.x, y: this.lastPt.y } : this.raw[this.raw.length - 1];
     this.snapped = { base: shape, shape, anchor: { ...this.raw[0] }, hold, style, label };
     this.drips = null;
+    this.pool = null;
     // replace the freehand stroke with the clean shape
     const r = this.bounds.rect(this.e.page.width, this.e.page.height, 4);
     this.e.bctx.clearRect(0, 0, this.e.buffer.width, this.e.buffer.height);
@@ -223,6 +237,11 @@ export class BrushTool implements Tool {
       if (r) this.e.bctx.clearRect(r.x, r.y, r.w, r.h);
       this.draw(this.builder.stamps);
     } else this.draw(fin.extra);
+    if (this.pools) {
+      // and lifts off: a splotch at the end
+      const last = this.builder.stamps[this.builder.stamps.length - 1];
+      if (last) this.growPool(last.x, last.y, 1.22);
+    }
     this.builder = null;
     void ev;
     if (this.drips?.active) {
@@ -241,6 +260,22 @@ export class BrushTool implements Tool {
       return;
     }
     this.commitStroke();
+  }
+
+  /** Draw (or enlarge) the ink pool at x,y to `k` times the brush radius. */
+  private growPool(x: number, y: number, k: number) {
+    const r = (this.settings.size / 2) * k;
+    const p = this.pool;
+    if (p && Math.hypot(p.x - x, p.y - y) < this.settings.size * 0.5) {
+      if (r <= p.r + 0.15) return;
+      p.r = r;
+    } else this.pool = { x, y, seed: (Math.random() * 1e9) | 0, r };
+    const q = this.pool!;
+    const b = new Bounds();
+    drawBlob(this.e.bctx, q.x, q.y, q.r, q.seed, this.color, b);
+    this.bounds.add(b.x0, b.y0);
+    this.bounds.add(b.x1, b.y1);
+    this.e.markDirty(b);
   }
 
   private stepDrips(dt: number, rush: number) {

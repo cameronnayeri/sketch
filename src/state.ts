@@ -192,7 +192,7 @@ function defaults(): Persisted {
 }
 
 const KEY = 'sketch.state.v1';
-const STATE_VERSION = 2;
+const STATE_VERSION = 3;
 
 function load(): Persisted {
   const d = defaults();
@@ -225,6 +225,11 @@ function load(): Persisted {
       if (wide >= 0) merged.paletteIndex = wide;
       merged.prefs.holdMs = d.prefs.holdMs;
       if (merged.tool === 'eraser') merged.tool = 'brush';
+    }
+    if ((s.v ?? 1) < 3) {
+      // v3: middle-sized defaults (20) and a preset ladder weighted to the middle
+      for (const id of BRUSH_ORDER) merged.brushes[id] = { ...BRUSHES[id].defaults };
+      merged.sizePresets = [...SIZE_PRESETS_DEFAULT];
     }
     merged.v = STATE_VERSION;
     return merged;
