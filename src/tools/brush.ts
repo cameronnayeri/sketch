@@ -7,13 +7,19 @@ import { StrokeBuilder, renderStamps, type PressureMode } from '../brushes/rende
 import { recognize } from '../snap/quickshape';
 import { regularize, transformAbout, type Shape } from '../snap/shape';
 import { LiveShape, type ShapeStyle } from './shape';
+import { Drips } from '../brushes/drips';
 
 /** Freehand brush and eraser, with smoothing and hold-to-snap. */
 export class BrushTool implements Tool {
   private builder: StrokeBuilder | null = null;
   private smoother: Smoother | null = null;
   private bounds = new Bounds();
-  private renderId: BrushId | 'eraser-hard' | 'eraser-soft' = 'marker';
+  private renderId: BrushId | 'eraser-hard' | 'eraser-soft' = 'ink';
+  private drips: Drips | null = null;
+  private lastTick = 0;
+  private lastDwellDrip = 0;
+  private speed = 0;
+  private settling = 0;
   private color = '#000000';
   private opacity = 1;
   private raw: Pt[] = [];
@@ -42,13 +48,14 @@ export class BrushTool implements Tool {
     const cfg = this.e.cfg;
     if (this.eraser) {
       const er = cfg.eraser();
-      return { id: er.hard ? 'pixel' : 'marker', set: er.settings, hard: er.hard };
+      return { id: er.hard ? 'pixel' : 'ink', set: er.settings, hard: er.hard };
     }
     const id = cfg.brush();
     return { id, set: cfg.brushSettings(id), hard: false };
   }
 
   down(ev: PointerInfo) {
+    if (this.settling) this.finishSettle();
     if (!this.e.canPaint()) return;
     const cfg = this.e.cfg;
     const { id, set, hard } = this.currentSettings();
@@ -70,6 +77,10 @@ export class BrushTool implements Tool {
     this.lastPt = ev;
     this.lastFlow = performance.now();
     this.stroking = true;
+    this.drips = !this.eraser && BRUSHES[id].canDrip && set.drips ? new Drips() : null;
+    this.lastTick = performance.now();
+    this.lastDwellDrip = 0;
+    this.speed = 0;
     this.e.beginBuffer(this.eraser, this.opacity);
     const first = this.smoother.start({ x: ev.x, y: ev.y, t: ev.t, p: ev.p });
     this.draw(this.builder.add(first));
@@ -80,6 +91,11 @@ export class BrushTool implements Tool {
     if (!stamps.length) return;
     const b = new Bounds();
     renderStamps(this.e.bctx, this.renderId, this.color, stamps, b);
+    if (this.drips && !this.snapped) {
+      const now = performance.now();
+      const last = stamps[stamps.length - 1];
+      this.drips.maybe(last.x, last.y, last.size, this.speed, now);
+    }
     this.bounds.add(b.x0, b.y0);
     this.bounds.add(b.x1, b.y1);
     this.e.markDirty(b);
@@ -91,6 +107,7 @@ export class BrushTool implements Tool {
     if (this.lastPt) {
       const d = dist(this.lastPt, ev);
       this.length += d;
+      this.speed = this.speed * 0.7 + 0.3 * ((d * this.e.vp.scale) / Math.max(1, ev.t - this.lastPt.t));
       if (ev.t - this.lastSpeedEmit > 30) {
         this.e.emit('speed', { v: (d * this.e.vp.scale) / Math.max(1, ev.t - this.lastPt.t) });
         this.lastSpeedEmit = ev.t;
@@ -98,7 +115,7 @@ export class BrushTool implements Tool {
     }
     this.lastPt = ev;
     this.raw.push({ x: ev.x, y: ev.y });
-    if (Math.hypot(ev.sx - this.holdAnchor.x, ev.sy - this.holdAnchor.y) > 4) {
+    if (Math.hypot(ev.sx - this.holdAnchor.x, ev.sy - this.holdAnchor.y) > this.e.cfg.prefs().holdTolerance) {
       this.holdAnchor = { x: ev.sx, y: ev.sy };
       this.holdStart = ev.t;
       this.holdTried = false;
@@ -110,6 +127,17 @@ export class BrushTool implements Tool {
   tick(now: number) {
     if (!this.stroking || !this.builder) return false;
     const prefs = this.e.cfg.prefs();
+    const dt = Math.min(64, now - this.lastTick);
+    this.lastTick = now;
+    if (this.drips && !this.snapped) {
+      // paint pools where the can lingers
+      const still = performance.now() - this.holdStart;
+      if (still > 380 && now - this.lastDwellDrip > 520 && this.lastPt) {
+        this.lastDwellDrip = now;
+        this.drips.spawn(this.lastPt.x, this.lastPt.y, this.settings.size, 1.15);
+      }
+      this.stepDrips(dt, 1);
+    }
     // flow brushes deposit while still
     if (!this.snapped && BRUSHES[this.builder.brush].flow && !this.eraser) {
       if (now - this.lastFlow > 24) {
@@ -143,6 +171,7 @@ export class BrushTool implements Tool {
     const style = this.style();
     const hold = this.lastPt ? { x: this.lastPt.x, y: this.lastPt.y } : this.raw[this.raw.length - 1];
     this.snapped = { base: shape, shape, anchor: { ...this.raw[0] }, hold, style, label };
+    this.drips = null;
     // replace the freehand stroke with the clean shape
     const r = this.bounds.rect(this.e.page.width, this.e.page.height, 4);
     this.e.bctx.clearRect(0, 0, this.e.buffer.width, this.e.buffer.height);
@@ -194,11 +223,52 @@ export class BrushTool implements Tool {
       if (r) this.e.bctx.clearRect(r.x, r.y, r.w, r.h);
       this.draw(this.builder.stamps);
     } else this.draw(fin.extra);
+    this.builder = null;
+    void ev;
+    if (this.drips?.active) {
+      // let running drips finish (quickly) before the stroke becomes one undo step
+      const start = performance.now();
+      let last = start;
+      this.e.animating++;
+      const loop = (now: number) => {
+        if (!this.settling) return;
+        this.stepDrips(Math.min(48, now - last), 3);
+        last = now;
+        if (this.drips?.active && now - start < 700) this.settling = requestAnimationFrame(loop);
+        else this.finishSettle();
+      };
+      this.settling = requestAnimationFrame(loop);
+      return;
+    }
+    this.commitStroke();
+  }
+
+  private stepDrips(dt: number, rush: number) {
+    if (!this.drips) return;
+    const b = new Bounds();
+    this.drips.step(this.e.bctx, this.color, dt, b, rush);
+    if (!b.empty) {
+      this.bounds.add(b.x0, b.y0);
+      this.bounds.add(b.x1, b.y1);
+      this.e.markDirty(b);
+    }
+  }
+
+  private finishSettle() {
+    if (!this.settling) return;
+    cancelAnimationFrame(this.settling);
+    this.settling = 0;
+    this.e.animating--;
+    // draw whatever is left of the drips at full length
+    for (let i = 0; i < 60 && this.drips?.active; i++) this.stepDrips(48, 4);
+    this.commitStroke();
+  }
+
+  private commitStroke() {
     const r = this.bounds.rect(this.e.page.width, this.e.page.height, 3);
     this.e.commitBuffer(r, this.eraser, this.opacity, this.eraser ? 'erase' : 'stroke');
     this.e.emit('stroke', { length: this.length });
-    this.builder = null;
-    void ev;
+    this.drips = null;
   }
 
   cancel() {
@@ -212,7 +282,7 @@ export class BrushTool implements Tool {
   overlay(g: CanvasRenderingContext2D, dpr: number) {
     const { set, id } = this.currentSettings();
     const aliased = this.eraser ? this.e.cfg.eraser().hard : BRUSHES[id].aliased;
-    this.e.drawBrushCursor(g, dpr, set.size, aliased);
+    this.e.drawBrushCursor(g, dpr, set.size, aliased, this.eraser ? 'round' : BRUSHES[id].tip);
     // pulled string guide
     if (this.stroking && this.smoother && !this.snapped && set.smoothing && this.e.cfg.smoothMode() === 'string' && this.e.hover) {
       const b = this.smoother.brush();

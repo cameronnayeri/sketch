@@ -37,6 +37,15 @@ export function App() {
 
   onMount(async () => {
     await initEngine(stage);
+    const insets = () => {
+      const cs = getComputedStyle(document.querySelector('.chassis')!);
+      const px = (n: string) => parseFloat(cs.getPropertyValue(n)) || 0;
+      engine.insets = U.chrome ? { t: px('--top-h'), l: px('--left-w'), r: px('--right-w'), b: px('--bottom-h') } : { t: 0, l: 0, r: 0, b: 0 };
+    };
+    insets();
+    engine.fit();
+    window.addEventListener('resize', insets);
+    createEffect(on(() => U.chrome, () => requestAnimationFrame(insets), { defer: true }));
     bindKeys();
     sfx.intensity = S.prefs.fxIntensity;
     sfx.muted = S.prefs.muted;
@@ -114,7 +123,7 @@ function TopStrip() {
   const [editing, setEditing] = createSignal(false);
   const saveLabel = () => ({ idle: 'NEW', pending: 'WAIT', saving: 'WRITE', saved: 'SAVED', error: 'ERROR' })[U.save];
   return (
-    <header class="top">
+    <header class="top floating">
       <div class="mark">
         <span class="mark-word">sketch</span>
         <span class="mark-serial">MK·1</span>
@@ -182,7 +191,7 @@ function TopStrip() {
 
 function LeftCluster() {
   return (
-    <aside class="left">
+    <aside class="left floating">
       <Silk>TOOL</Silk>
       <div class="tool-grid">
         <For each={TOOLS}>
@@ -207,11 +216,6 @@ function LeftCluster() {
         <Key class="brush-key mystery" cap="dim" onPress={() => mystery()} title="" cluster="panel">
           <span class="mystery-dot" />
         </Key>
-      </div>
-      <div class="coil" classList={{ hot: U.save === 'saving' }}>
-        <svg viewBox="0 0 108 70" preserveAspectRatio="none">
-          <path d="M4 66V14a8 8 0 0116 0v42a8 8 0 0016 0V14a8 8 0 0116 0v42a8 8 0 0016 0V14a8 8 0 0116 0v42a8 8 0 0016 0V4" />
-        </svg>
       </div>
       <div class="left-foot">
         <Key small icon="trash" cap="red" onPress={() => clearPage()} title="Clear page" cluster="panel" />
@@ -239,7 +243,7 @@ function BottomStrip() {
     engine.refreshLive();
   };
   return (
-    <footer class="bottom">
+    <footer class="bottom floating">
       <div class="chips">
         <div
           class="chip chip-secondary"
@@ -400,7 +404,7 @@ function RightCluster(props: { pickTarget: 'primary' | 'secondary'; setPickTarge
   ];
   const layerLabel = createMemo(() => `${String(U.activeLayer + 1).padStart(2, '0')}/${String(U.layers.length).padStart(2, '0')}`);
   return (
-    <aside class="right">
+    <aside class="right floating">
       <div class="right-head">
         <Silk>COLOUR</Silk>
         <div class="pick-target">
@@ -419,6 +423,14 @@ function RightCluster(props: { pickTarget: 'primary' | 'secondary'; setPickTarge
       </div>
       <Fader value={owner().smoothAmount} min={0} max={100} ticks={10} onChange={(v) => setOwner('smoothAmount', Math.round(v))} class={owner().smoothing ? '' : 'dimmed'} />
 
+      <Silk>SNAP</Silk>
+      <div class="row smooth-row">
+        <Key small legend={S.prefs.quickShape ? 'ON' : 'OFF'} cap={S.prefs.quickShape ? 'red' : undefined} onPress={() => setS('prefs', 'quickShape', !S.prefs.quickShape)} title="Hold at the end of a stroke to snap it to a clean shape" cluster="panel" />
+        <span class="opt-label">HOLD</span>
+        <Scrub value={S.prefs.holdMs} min={200} max={2500} step={50} suffix="MS" onChange={(v) => setS('prefs', 'holdMs', v)} class="smooth-scrub" />
+      </div>
+      <Fader value={S.prefs.holdMs} min={200} max={2500} ticks={10} onChange={(v) => setS('prefs', 'holdMs', Math.round(v / 50) * 50)} class={S.prefs.quickShape ? '' : 'dimmed'} />
+
       <Silk>{toolLabel(S.tool)}</Silk>
       <div class="tool-opts">
         <Switch>
@@ -432,6 +444,11 @@ function RightCluster(props: { pickTarget: 'primary' | 'secondary'; setPickTarge
               <div class="row">
                 <Key small icon="hard" legend="HARD" lit={S.eraser.hard} onPress={() => setS('eraser', 'hard', true)} cluster="panel" />
                 <Key small icon="soft" legend="SOFT" lit={!S.eraser.hard} onPress={() => setS('eraser', 'hard', false)} cluster="panel" />
+              </div>
+            </Show>
+            <Show when={S.tool === 'brush' && BRUSHES[S.brush].canDrip}>
+              <div class="row">
+                <Key small legend={'DRIPS ' + (owner().drips ? 'ON' : 'OFF')} wide lit={owner().drips} onPress={() => setS('brushes', S.brush, 'drips', !owner().drips)} title="Paint runs where the brush lingers" cluster="panel" />
               </div>
             </Show>
             <Show when={S.tool === 'brush' && BRUSHES[S.brush].sizePressure}>

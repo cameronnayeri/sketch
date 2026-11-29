@@ -11,6 +11,7 @@ export interface Prefs {
   wheel: 'pan' | 'zoom';
   quickShape: boolean;
   holdMs: number;
+  holdTolerance: number;
   pixelGrid: boolean;
   pixelPerfect: boolean;
   pressureGamma: number;
@@ -26,6 +27,7 @@ export interface Prefs {
 }
 
 export interface Persisted {
+  v: number;
   tool: ToolId;
   prevTool: ToolId;
   brush: BrushId;
@@ -148,11 +150,12 @@ function defaults(): Persisted {
   const brushes = {} as Record<BrushId, BrushSettings>;
   for (const id of BRUSH_ORDER) brushes[id] = { ...BRUSHES[id].defaults };
   return {
+    v: STATE_VERSION,
     tool: 'brush',
     prevTool: 'brush',
-    brush: 'marker',
+    brush: 'pixel',
     brushes,
-    eraser: { size: 24, opacity: 1, simPressure: false, smoothing: false, smoothAmount: 20, hard: false },
+    eraser: { size: 24, opacity: 1, simPressure: false, smoothing: false, smoothAmount: 20, drips: false, hard: false },
     primary: '#000000',
     secondary: '#FFFFFF',
     palettes: clonePalettes(),
@@ -165,7 +168,8 @@ function defaults(): Persisted {
     prefs: {
       wheel: 'pan',
       quickShape: true,
-      holdMs: 420,
+      holdMs: 900,
+      holdTolerance: 3,
       pixelGrid: true,
       pixelPerfect: true,
       pressureGamma: 1,
@@ -186,6 +190,7 @@ function defaults(): Persisted {
 }
 
 const KEY = 'sketch.state.v1';
+const STATE_VERSION = 2;
 
 function load(): Persisted {
   const d = defaults();
@@ -194,7 +199,7 @@ function load(): Persisted {
     if (!raw) return d;
     const s = JSON.parse(raw) as Partial<Persisted>;
     // shallow-merge so new settings get defaults
-    return {
+    const merged: Persisted = {
       ...d,
       ...s,
       brushes: { ...d.brushes, ...(s.brushes ?? {}) },
@@ -206,6 +211,21 @@ function load(): Persisted {
       sync: { ...d.sync, ...(s.sync ?? {}) },
       palettes: s.palettes?.length ? s.palettes : d.palettes,
     };
+    // keep only brushes that still exist
+    for (const k of Object.keys(merged.brushes)) if (!(k in BRUSHES)) delete (merged.brushes as Record<string, unknown>)[k];
+    for (const id of BRUSH_ORDER) merged.brushes[id] = { ...BRUSHES[id].defaults, ...merged.brushes[id] };
+    if (!(merged.brush in BRUSHES)) merged.brush = 'pixel';
+    if ((s.v ?? 1) < 2) {
+      // v2: pixel brush at 16 on the WIDE palette, slower hold-to-snap
+      merged.brush = 'pixel';
+      merged.brushes.pixel = { ...BRUSHES.pixel.defaults };
+      const wide = merged.palettes.findIndex((p) => p.id === 'wide');
+      if (wide >= 0) merged.paletteIndex = wide;
+      merged.prefs.holdMs = d.prefs.holdMs;
+      if (merged.tool === 'eraser') merged.tool = 'brush';
+    }
+    merged.v = STATE_VERSION;
+    return merged;
   } catch {
     return d;
   }

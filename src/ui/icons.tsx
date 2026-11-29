@@ -192,6 +192,32 @@ const P: Record<string, () => JSX.Element> = {
       stroke="none"
     />
   ),
+  b_square: () => <path d="M2 10h4v4H2zM6 6h4v4H6zM10 2h4v4h-4z" fill="currentColor" stroke="none" />,
+  b_dither: () => (
+    <path
+      d="M2 2h2v2H2zM6 2h2v2H6zM10 2h2v2h-2zM4 4h2v2H4zM8 4h2v2H8zM12 4h2v2h-2zM2 6h2v2H2zM6 6h2v2H6zM10 6h2v2h-2zM4 8h2v2H4zM8 8h2v2H8zM2 10h2v2H2zM6 10h2v2H6zM4 12h2v2H4z"
+      fill="currentColor"
+      stroke="none"
+    />
+  ),
+  b_tag: () => (
+    <>
+      <path d="M2 11c2-1 3-5 5-5s1 4 3 4 2-5 4-6" stroke-width="2.6" stroke-linecap="butt" />
+    </>
+  ),
+  b_mop: () => (
+    <>
+      <path d="M1.5 6.5h13" stroke-width="3.5" stroke-linecap="butt" />
+      <path d="M4 8v4.5M9 8v6M12.5 8v3" stroke-width="1.3" />
+      <circle cx="9" cy="14.2" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  b_can: () => (
+    <>
+      <path d="M3.5 6.5h5v8h-5zM4.5 6.5V5h3v1.5M5.5 5V3.5h1" stroke-width="1.3" />
+      <path d="M10.5 3.5h1M12 2h1M12.5 4.5h1M14 3h1M11 6h1M13.5 6h1" stroke-width="1" />
+    </>
+  ),
   mystery: () => <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none" />,
 };
 

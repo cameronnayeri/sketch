@@ -94,9 +94,13 @@ export function Settings() {
           <Row label="HOLD TO SNAP" hint="Pause at the end of a stroke">
             <Toggle on={S.prefs.quickShape} set={(v) => setS('prefs', 'quickShape', v)} />
           </Row>
-          <Row label="HOLD DELAY">
-            <Fader value={S.prefs.holdMs} min={150} max={1200} ticks={10} onChange={(v) => setS('prefs', 'holdMs', Math.round(v))} />
+          <Row label="HOLD DELAY" hint="How long to hold still before it snaps. Also on the panel under SNAP">
+            <Fader value={S.prefs.holdMs} min={200} max={2500} ticks={10} onChange={(v) => setS('prefs', 'holdMs', Math.round(v / 50) * 50)} />
             <span class="readout-val">{S.prefs.holdMs}MS</span>
+          </Row>
+          <Row label="HOLD STILLNESS" hint="Screen px the pointer may drift while holding. Lower = harder to trigger by accident">
+            <Fader value={S.prefs.holdTolerance} min={1} max={12} ticks={11} onChange={(v) => setS('prefs', 'holdTolerance', Math.round(v))} />
+            <span class="readout-val">{S.prefs.holdTolerance}PX</span>
           </Row>
           <Row label="SNAPPING" hint="Hold ⌘/Ctrl to suspend">
             <Toggle on={S.prefs.snapping} set={(v) => setS('prefs', 'snapping', v)} />

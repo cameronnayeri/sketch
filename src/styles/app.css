@@ -1675,3 +1675,179 @@ textarea {
     animation: none !important;
   }
 }
+
+/* ============================================================ floating layout
+   The canvas fills the window. Panels have no background or borders; only the
+   controls themselves are solid, and empty space passes clicks to the canvas. */
+
+.chassis,
+.chassis.no-chrome {
+  display: block;
+  background: var(--chassis);
+}
+.well,
+.no-chrome .well {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+}
+.bezel,
+.no-chrome .bezel {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+}
+.stage::before {
+  opacity: 0.92;
+}
+
+.floating {
+  position: absolute;
+  z-index: 10;
+  background: none !important;
+  border: 0 !important;
+  overflow: visible !important;
+}
+.floating,
+.floating * {
+  pointer-events: none;
+}
+.floating :is(button, input, textarea, label, .key, .swatch, .chip, .fader, .scrub, .picker-sv, .picker-hue, .hex-field, .layer-ind, .fx-step, .page-title, .screen, .pal-menu, .pal-menu *) {
+  pointer-events: auto;
+}
+
+.top.floating {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--top-h);
+  padding: 8px 10px 0 12px;
+  align-items: flex-start;
+}
+.left.floating {
+  top: var(--top-h);
+  left: 0;
+  bottom: 0;
+  width: var(--left-w);
+  padding: 0 10px 10px 12px;
+}
+.right.floating {
+  top: var(--top-h);
+  right: 0;
+  bottom: 0;
+  width: var(--right-w);
+  padding: 0 12px 10px;
+}
+.bottom.floating {
+  left: var(--left-w);
+  right: var(--right-w);
+  bottom: 0;
+  height: var(--bottom-h);
+  padding: 4px 12px 10px;
+}
+
+/* labels float on the canvas, so each sits on its own small dark tag */
+.floating .silk {
+  align-self: flex-start;
+  margin: 10px 0 6px;
+  padding: 3px 6px 2px;
+  background: rgba(13, 12, 10, 0.86);
+  border-radius: 2px;
+}
+.floating .silk::after {
+  display: none;
+}
+.right-head .silk {
+  flex: none;
+}
+.right-head {
+  justify-content: space-between;
+}
+.pick-target {
+  margin-top: 4px;
+}
+.floating .opt-label,
+.floating .pal-count,
+.floating .hint-line,
+.floating .readout-label {
+  background: rgba(13, 12, 10, 0.86);
+  padding: 3px 5px 2px;
+  border-radius: 2px;
+  width: auto;
+}
+.floating .save-slot .readout-label,
+.floating .layer-ind .readout-label,
+.floating .screen .readout-label {
+  background: none;
+  padding: 0;
+}
+
+/* top strip: the mark and title share one dark tag; the readout bar shrinks to fit */
+.mark,
+.title-slot {
+  background: rgba(13, 12, 10, 0.86);
+  border-radius: 2px;
+  padding: 6px 8px 5px;
+  height: 28px;
+  align-items: center;
+}
+.mark {
+  width: auto;
+}
+.title-slot {
+  flex: 0 1 auto;
+}
+.top-screen {
+  flex: 0 1 auto;
+  background: rgba(8, 9, 7, 0.9);
+}
+.odometer {
+  margin-left: 4px;
+}
+.top-keys {
+  margin-left: auto;
+}
+.chips {
+  margin-top: 26px;
+}
+.pal-step {
+  background: rgba(13, 12, 10, 0.86);
+  border-radius: 2px;
+}
+.swatch.empty {
+  background: rgba(13, 12, 10, 0.5) !important;
+}
+.right-foot {
+  padding-bottom: 0;
+}
+
+/* colour picker spectrum drawn with CSS gradients (no canvas to size) */
+.picker-sv {
+  background-image: linear-gradient(to top, #000, rgba(0, 0, 0, 0)), linear-gradient(to right, #fff, rgba(255, 255, 255, 0));
+}
+.picker-hue {
+  background: linear-gradient(to right, #f00 0%, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00 100%);
+}
+
+.layers-panel {
+  right: calc(var(--right-w) + 10px);
+  bottom: calc(var(--bottom-h) + 6px);
+  z-index: 20;
+}
+.chrome-hint {
+  z-index: 11;
+}
+
+@media (max-height: 760px) {
+  .right > .fader {
+    display: none;
+  }
+  .picker-sv-wrap {
+    height: 96px;
+  }
+  .floating .silk {
+    margin: 7px 0 4px;
+  }
+}

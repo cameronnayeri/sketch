@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onMount } from 'solid-js';
+import { createEffect, createSignal, on } from 'solid-js';
 import { hexToHsv, hexToRgb, hsvToHex, normalizeHex, rgbToHex, type HSV } from '../color/color';
 import { S, setS, noteColor } from '../state';
 import { Scrub } from './controls';
@@ -7,8 +7,8 @@ import { Scrub } from './controls';
 export function ColorPicker(props: { target: 'primary' | 'secondary' }) {
   const current = () => (props.target === 'primary' ? S.primary : S.secondary);
   const [hsv, setHsv] = createSignal<HSV>(hexToHsv(current()));
-  let sv!: HTMLCanvasElement;
-  let hue!: HTMLCanvasElement;
+  let sv!: HTMLDivElement;
+  let hue!: HTMLDivElement;
 
   // keep hue when external changes land on greys
   createEffect(
@@ -25,46 +25,6 @@ export function ColorPicker(props: { target: 'primary' | 'secondary' }) {
     setHsv(n);
     setS(props.target, hsvToHex(n));
   };
-
-  const drawSV = () => {
-    if (!sv) return;
-    const g = sv.getContext('2d')!;
-    const w = sv.width,
-      h = sv.height;
-    g.fillStyle = hsvToHex({ h: hsv().h, s: 1, v: 1 });
-    g.fillRect(0, 0, w, h);
-    const wg = g.createLinearGradient(0, 0, w, 0);
-    wg.addColorStop(0, '#fff');
-    wg.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = wg;
-    g.fillRect(0, 0, w, h);
-    const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, 'rgba(0,0,0,0)');
-    bg.addColorStop(1, '#000');
-    g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
-  };
-
-  const drawHue = () => {
-    if (!hue) return;
-    const g = hue.getContext('2d')!;
-    const grad = g.createLinearGradient(0, 0, hue.width, 0);
-    for (let i = 0; i <= 6; i++) grad.addColorStop(i / 6, hsvToHex({ h: (i / 6) * 360 === 360 ? 359.9 : (i / 6) * 360, s: 1, v: 1 }));
-    g.fillStyle = grad;
-    g.fillRect(0, 0, hue.width, hue.height);
-  };
-
-  onMount(() => {
-    const dpr = Math.max(1, window.devicePixelRatio || 1);
-    for (const c of [sv, hue]) {
-      const r = c.getBoundingClientRect();
-      c.width = Math.round(r.width * dpr);
-      c.height = Math.round(r.height * dpr);
-    }
-    drawHue();
-    drawSV();
-  });
-  createEffect(on(() => hsv().h, drawSV));
 
   const dragSV = (e: PointerEvent) => {
     const r = sv.getBoundingClientRect();
@@ -99,11 +59,11 @@ export function ColorPicker(props: { target: 'primary' | 'secondary' }) {
   return (
     <div class="picker">
       <div class="picker-sv-wrap">
-        <canvas class="picker-sv" ref={sv} {...bind(dragSV)} />
+        <div class="picker-sv" ref={sv} style={{ 'background-color': hsvToHex({ h: hsv().h, s: 1, v: 1 }) }} {...bind(dragSV)} />
         <span class="picker-sv-dot" style={{ left: `${hsv().s * 100}%`, top: `${(1 - hsv().v) * 100}%` }} />
       </div>
       <div class="picker-hue-wrap">
-        <canvas class="picker-hue" ref={hue} {...bind(dragHue)} />
+        <div class="picker-hue" ref={hue} {...bind(dragHue)} />
         <span class="picker-hue-dot" style={{ left: `${(hsv().h / 360) * 100}%` }} />
       </div>
       <div class="picker-fields">

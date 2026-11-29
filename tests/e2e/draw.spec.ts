@@ -43,7 +43,7 @@ test('hold-to-snap turns a rough circle into an ellipse', async ({ page }) => {
     const a = (i / 64) * Math.PI * 2.03;
     await page.mouse.move(cx + Math.cos(a) * R * (1 + 0.03 * Math.sin(i * 1.7)), cy + Math.sin(a) * R);
   }
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(1200);
   await page.mouse.up();
   expect(await page.evaluate(() => (window as any).__sketch.engine.live?.kind)).toBe('shape');
   await page.keyboard.press('Enter');

@@ -36,6 +36,7 @@ export interface EngineConfig {
     wheel: 'pan' | 'zoom';
     quickShape: boolean;
     holdMs: number;
+    holdTolerance: number;
     pixelGrid: boolean;
     pixelPerfect: boolean;
     pressureGamma: number;

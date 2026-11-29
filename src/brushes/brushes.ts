@@ -1,113 +1,26 @@
-export type BrushId = 'pixel' | 'marker' | 'ink' | 'nib' | 'chalk' | 'air' | 'spray';
+export type BrushId = 'pixel' | 'square' | 'dither' | 'ink' | 'tag' | 'mop' | 'can';
 
 export interface BrushDef {
   id: BrushId;
   name: string;
   /** Aliased brushes place stamps on integer pixels and never antialias. */
   aliased: boolean;
+  /** Cursor outline shape. */
+  tip: 'round' | 'square';
   /** Stamp spacing as a fraction of size. */
   spacing: number;
   /** Size responds to pressure (real or simulated). */
   sizePressure: boolean;
-  /** Opacity responds to pressure. */
+  /** Opacity / density responds to pressure. */
   alphaPressure: boolean;
   /** Taper the start and end of strokes when pressure is simulated. */
   taper: boolean;
   /** Stamps keep flowing while the pointer is held still. */
   flow: boolean;
-  /** Per-stamp alpha (build-up brushes use < 1). */
-  stampAlpha: number;
-  defaults: { size: number; opacity: number; simPressure: boolean; smoothing: boolean; smoothAmount: number };
+  /** Paint can run: drips form where the brush lingers. */
+  canDrip: boolean;
+  defaults: BrushSettings;
 }
-
-export const BRUSHES: Record<BrushId, BrushDef> = {
-  pixel: {
-    id: 'pixel',
-    name: 'PIXEL',
-    aliased: true,
-    spacing: 0,
-    sizePressure: false,
-    alphaPressure: false,
-    taper: false,
-    flow: false,
-    stampAlpha: 1,
-    defaults: { size: 1, opacity: 1, simPressure: false, smoothing: false, smoothAmount: 30 },
-  },
-  marker: {
-    id: 'marker',
-    name: 'MARKER',
-    aliased: false,
-    spacing: 0.06,
-    sizePressure: false,
-    alphaPressure: false,
-    taper: false,
-    flow: false,
-    stampAlpha: 1,
-    defaults: { size: 8, opacity: 1, simPressure: false, smoothing: true, smoothAmount: 25 },
-  },
-  ink: {
-    id: 'ink',
-    name: 'INK',
-    aliased: false,
-    spacing: 0.05,
-    sizePressure: true,
-    alphaPressure: false,
-    taper: true,
-    flow: false,
-    stampAlpha: 1,
-    defaults: { size: 8, opacity: 1, simPressure: true, smoothing: true, smoothAmount: 45 },
-  },
-  nib: {
-    id: 'nib',
-    name: 'NIB',
-    aliased: false,
-    spacing: 0.04,
-    sizePressure: true,
-    alphaPressure: false,
-    taper: true,
-    flow: false,
-    stampAlpha: 1,
-    defaults: { size: 16, opacity: 1, simPressure: false, smoothing: true, smoothAmount: 40 },
-  },
-  chalk: {
-    id: 'chalk',
-    name: 'CHALK',
-    aliased: false,
-    spacing: 0.12,
-    sizePressure: true,
-    alphaPressure: true,
-    taper: false,
-    flow: false,
-    stampAlpha: 0.38,
-    defaults: { size: 16, opacity: 1, simPressure: false, smoothing: false, smoothAmount: 20 },
-  },
-  air: {
-    id: 'air',
-    name: 'AIR',
-    aliased: false,
-    spacing: 0.08,
-    sizePressure: false,
-    alphaPressure: true,
-    taper: false,
-    flow: true,
-    stampAlpha: 0.06,
-    defaults: { size: 64, opacity: 1, simPressure: false, smoothing: false, smoothAmount: 20 },
-  },
-  spray: {
-    id: 'spray',
-    name: 'SPRAY',
-    aliased: true,
-    spacing: 0.15,
-    sizePressure: false,
-    alphaPressure: false,
-    taper: false,
-    flow: true,
-    stampAlpha: 1,
-    defaults: { size: 24, opacity: 1, simPressure: false, smoothing: false, smoothAmount: 20 },
-  },
-};
-
-export const BRUSH_ORDER: BrushId[] = ['pixel', 'marker', 'ink', 'nib', 'chalk', 'air', 'spray'];
 
 export interface BrushSettings {
   size: number;
@@ -115,7 +28,106 @@ export interface BrushSettings {
   simPressure: boolean;
   smoothing: boolean;
   smoothAmount: number;
+  drips: boolean;
 }
+
+const base = { simPressure: false, smoothing: false, smoothAmount: 25, opacity: 1, drips: false };
+
+export const BRUSHES: Record<BrushId, BrushDef> = {
+  pixel: {
+    id: 'pixel',
+    name: 'PIXEL',
+    aliased: true,
+    tip: 'round',
+    spacing: 0,
+    sizePressure: false,
+    alphaPressure: false,
+    taper: false,
+    flow: false,
+    canDrip: false,
+    defaults: { ...base, size: 16 },
+  },
+  square: {
+    id: 'square',
+    name: 'SQUARE',
+    aliased: true,
+    tip: 'square',
+    spacing: 0,
+    sizePressure: false,
+    alphaPressure: false,
+    taper: false,
+    flow: false,
+    canDrip: false,
+    defaults: { ...base, size: 16 },
+  },
+  dither: {
+    id: 'dither',
+    name: 'DITHER',
+    aliased: true,
+    tip: 'square',
+    spacing: 0,
+    sizePressure: false,
+    alphaPressure: true,
+    taper: false,
+    flow: false,
+    canDrip: false,
+    defaults: { ...base, size: 32 },
+  },
+  ink: {
+    id: 'ink',
+    name: 'INK',
+    aliased: false,
+    tip: 'round',
+    spacing: 0.05,
+    sizePressure: true,
+    alphaPressure: false,
+    taper: true,
+    flow: false,
+    canDrip: false,
+    defaults: { ...base, size: 8, simPressure: true, smoothing: true, smoothAmount: 45 },
+  },
+  tag: {
+    id: 'tag',
+    name: 'TAG',
+    aliased: false,
+    tip: 'square',
+    spacing: 0.04,
+    sizePressure: true,
+    alphaPressure: false,
+    taper: false,
+    flow: false,
+    canDrip: true,
+    defaults: { ...base, size: 20, smoothing: true, smoothAmount: 20 },
+  },
+  mop: {
+    id: 'mop',
+    name: 'MOP',
+    aliased: false,
+    tip: 'round',
+    spacing: 0.06,
+    sizePressure: false,
+    alphaPressure: false,
+    taper: false,
+    flow: false,
+    canDrip: true,
+    defaults: { ...base, size: 40, smoothing: true, smoothAmount: 15, drips: true },
+  },
+  can: {
+    id: 'can',
+    name: 'CAN',
+    aliased: false,
+    tip: 'round',
+    spacing: 0.1,
+    sizePressure: false,
+    alphaPressure: true,
+    taper: false,
+    flow: true,
+    canDrip: true,
+    defaults: { ...base, size: 48, drips: true },
+  },
+};
+
+export const BRUSH_ORDER: BrushId[] = ['pixel', 'square', 'dither', 'ink', 'tag', 'mop', 'can'];
 
 export const SIZE_PRESETS_DEFAULT = [1, 2, 4, 8, 16, 32, 64];
 export const MAX_SIZE = 500;

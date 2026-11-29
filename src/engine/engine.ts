@@ -80,6 +80,8 @@ export class Engine {
   private lastCursorEmit = 0;
   private antsPhase = 0;
   animating = 0;
+  /** Screen space covered by the floating panels; fit keeps the page clear of it. */
+  insets = { t: 0, l: 0, r: 0, b: 0 };
   /** Mirror view: the stage is flipped with CSS, so pointer x is flipped back here. */
   mirror = false;
 
@@ -209,14 +211,20 @@ export class Engine {
 
   fit() {
     const { w, h } = this.stageSize;
-    this.vp.fit(this.page.width, this.page.height, w, h);
+    const i = this.insets;
+    this.vp.fit(this.page.width, this.page.height, Math.max(80, w - i.l - i.r), Math.max(80, h - i.t - i.b), 24);
+    this.vp.tx += i.l;
+    this.vp.ty += i.t;
     this.applyView();
   }
 
   actualSize() {
     const { w, h } = this.stageSize;
-    this.vp.setScaleAt(w / 2, h / 2, 1);
-    this.vp.center(this.page.width, this.page.height, w, h);
+    const i = this.insets;
+    this.vp.scale = 1;
+    this.vp.center(this.page.width, this.page.height, w - i.l - i.r, h - i.t - i.b);
+    this.vp.tx += i.l;
+    this.vp.ty += i.t;
     this.applyView();
   }
 
@@ -1232,7 +1240,7 @@ export class Engine {
   }
 
   /** Brush outline at the cursor. */
-  drawBrushCursor(g: CanvasRenderingContext2D, dpr: number, size: number, aliased: boolean) {
+  drawBrushCursor(g: CanvasRenderingContext2D, dpr: number, size: number, aliased: boolean, tip: 'round' | 'square' = 'round') {
     const h = this.hover;
     if (!h || this.altHeld || this.spaceHeld) return;
     g.save();
@@ -1247,6 +1255,15 @@ export class Engine {
       g.strokeRect(Math.round(s.x) - 0.5, Math.round(s.y) - 0.5, size * vp.scale + 1, size * vp.scale + 1);
       g.strokeStyle = '#ECE6CC';
       g.strokeRect(Math.round(s.x) + 0.5, Math.round(s.y) + 0.5, size * vp.scale - 1, size * vp.scale - 1);
+    } else if (tip === 'square' && r >= 3) {
+      const d = Math.round(size) * vp.scale;
+      const px = Math.floor(h.x) - (Math.round(size) >> 1);
+      const py = Math.floor(h.y) - (Math.round(size) >> 1);
+      const s = aliased ? vp.toScreen(px, py) : { x: h.sx - d / 2, y: h.sy - d / 2 };
+      g.strokeStyle = 'rgba(13,12,10,0.9)';
+      g.strokeRect(Math.round(s.x) - 0.5, Math.round(s.y) - 0.5, d + 1, d + 1);
+      g.strokeStyle = 'rgba(236,230,204,0.95)';
+      g.strokeRect(Math.round(s.x) + 0.5, Math.round(s.y) + 0.5, Math.max(1, d - 1), Math.max(1, d - 1));
     } else if (r < 3) {
       // crosshair for tiny brushes
       g.strokeStyle = '#0D0C0A';

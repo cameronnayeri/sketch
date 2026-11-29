@@ -8,6 +8,8 @@ export interface Stamp {
   size: number;
   alpha: number;
   seed: number;
+  /** Per-stroke key (mop bristle layout). */
+  key?: number;
 }
 
 type C2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
@@ -36,55 +38,53 @@ function aliasedMask(d: number, color: string): OffscreenCanvas {
   return c;
 }
 
-const softCache = new Map<string, OffscreenCanvas>();
-function softStamp(d: number, color: string): OffscreenCanvas {
-  const key = d + color;
-  let c = softCache.get(key);
+const ditherCache = new Map<string, OffscreenCanvas>();
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** Disc of ordered-dither pixels, phase-locked to the page grid so overlaps stay clean. */
+function ditherMask(d: number, color: string, level: number, px: number, py: number): OffscreenCanvas {
+  const key = `${d}|${color}|${level}|${px}|${py}`;
+  let c = ditherCache.get(key);
   if (c) return c;
-  if (softCache.size > 48) softCache.clear();
+  if (ditherCache.size > 160) ditherCache.clear();
   c = new OffscreenCanvas(d, d);
   const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(d / 2, d / 2, 0, d / 2, d / 2, d / 2);
-  grad.addColorStop(0, color);
-  grad.addColorStop(0.45, color + 'B0');
-  grad.addColorStop(1, color + '00');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, d, d);
-  softCache.set(key, c);
+  const img = g.createImageData(d, d);
+  const rgb = parseInt(color.slice(1, 7), 16);
+  const r = d / 2;
+  for (let j = 0; j < d; j++)
+    for (let i = 0; i < d; i++) {
+      const dx = i + 0.5 - r,
+        dy = j + 0.5 - r;
+      if (dx * dx + dy * dy > r * r && d > 2) continue;
+      if (BAYER[((j + py) & 3) * 4 + ((i + px) & 3)] >= level) continue;
+      const o = (j * d + i) * 4;
+      img.data[o] = (rgb >> 16) & 255;
+      img.data[o + 1] = (rgb >> 8) & 255;
+      img.data[o + 2] = rgb & 255;
+      img.data[o + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  ditherCache.set(key, c);
   return c;
 }
 
-let grainBase: OffscreenCanvas | null = null;
-const grainPatterns = new Map<string, OffscreenCanvas>();
-function grainCanvas(color: string): OffscreenCanvas {
-  let c = grainPatterns.get(color);
-  if (c) return c;
-  if (grainPatterns.size > 32) grainPatterns.clear();
-  if (!grainBase) {
-    // Paper tooth: clustered value noise, fixed to the page so chalk catches the same grain.
-    const N = 192;
-    grainBase = new OffscreenCanvas(N, N);
-    const g = grainBase.getContext('2d')!;
-    const img = g.createImageData(N, N);
-    const rnd = mulberry(7);
-    const coarse = new Float32Array((N / 4) * (N / 4)).map(() => rnd());
-    for (let y = 0; y < N; y++)
-      for (let x = 0; x < N; x++) {
-        const c0 = coarse[((y >> 2) % (N / 4)) * (N / 4) + ((x >> 2) % (N / 4))];
-        const v = c0 * 0.55 + rnd() * 0.45;
-        const a = v > 0.42 ? Math.min(255, (v - 0.42) * 2.4 * 255) : 0;
-        img.data[(y * N + x) * 4 + 3] = a;
-      }
-    g.putImageData(img, 0, 0);
+/** Fixed bristle layout for a mop stroke: offsets in units of radius, plus thickness. */
+function bristles(key: number) {
+  const rnd = mulberry(key || 1);
+  const out: { u: number; v: number; w: number }[] = [];
+  // a few fat tufts and many thin hairs; gaps between them read as streaks
+  for (let i = 0; i < 24; i++) {
+    // stratified around the disc so streaks spread across the whole width
+    const a = ((i + rnd() * 0.8) / 24) * Math.PI * 2,
+      rr = 0.25 + 0.75 * Math.pow(rnd(), 0.6);
+    const fat = rnd() < 0.2;
+    out.push({ u: Math.cos(a) * rr, v: Math.sin(a) * rr, w: fat ? 0.14 + rnd() * 0.1 : 0.03 + rnd() * 0.07 });
   }
-  c = new OffscreenCanvas(grainBase.width, grainBase.height);
-  const g = c.getContext('2d')!;
-  g.drawImage(grainBase, 0, 0);
-  g.globalCompositeOperation = 'source-in';
-  g.fillStyle = color;
-  g.fillRect(0, 0, c.width, c.height);
-  grainPatterns.set(color, c);
-  return c;
+  return out;
+}
+
+function gauss(rnd: () => number) {
+  return Math.sqrt(-2 * Math.log(rnd() || 1e-6)) * Math.cos(2 * Math.PI * rnd());
 }
 
 export function mulberry(seed: number) {
@@ -120,7 +120,31 @@ export function renderStamps(ctx: C2D, id: BrushId | 'eraser-hard' | 'eraser-sof
       }
       break;
     }
-    case 'marker':
+    case 'square': {
+      ctx.fillStyle = color;
+      for (const s of stamps) {
+        const d = Math.max(1, Math.round(s.size));
+        const x = Math.floor(s.x) - (d >> 1),
+          y = Math.floor(s.y) - (d >> 1);
+        ctx.fillRect(x, y, d, d);
+        b.add(x, y);
+        b.add(x + d, y + d);
+      }
+      break;
+    }
+    case 'dither': {
+      ctx.imageSmoothingEnabled = false;
+      for (const s of stamps) {
+        const d = Math.max(2, Math.round(s.size));
+        const x = Math.floor(s.x) - (d >> 1),
+          y = Math.floor(s.y) - (d >> 1);
+        const level = Math.max(1, Math.min(16, Math.round(8 * s.alpha)));
+        ctx.drawImage(ditherMask(d, color, level, ((x % 4) + 4) % 4, ((y % 4) + 4) % 4), x, y);
+        b.add(x, y);
+        b.add(x + d, y + d);
+      }
+      break;
+    }
     case 'ink':
     case 'eraser-soft': {
       ctx.fillStyle = color;
@@ -134,55 +158,68 @@ export function renderStamps(ctx: C2D, id: BrushId | 'eraser-hard' | 'eraser-sof
       ctx.fill();
       break;
     }
-    case 'nib': {
+    case 'tag': {
+      // chisel-tip marker held at a fixed 40° angle
       ctx.fillStyle = color;
       ctx.beginPath();
-      const ang = -Math.PI / 4;
+      const c = Math.cos(-0.7),
+        sn = Math.sin(-0.7);
       for (const s of stamps) {
-        const rx = Math.max(0.5, s.size / 2),
-          ry = Math.max(0.5, s.size * 0.09);
-        ctx.moveTo(s.x + rx * Math.cos(ang), s.y + rx * Math.sin(ang));
-        ctx.ellipse(s.x, s.y, rx, ry, ang, 0, Math.PI * 2);
-        b.add(s.x, s.y, rx + 1);
+        const hw = Math.max(0.6, s.size / 2),
+          hh = Math.max(0.6, s.size * 0.16);
+        const pts = [
+          [-hw, -hh],
+          [hw, -hh],
+          [hw, hh],
+          [-hw, hh],
+        ].map(([u, v]) => [s.x + u * c - v * sn, s.y + u * sn + v * c]);
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        b.add(s.x, s.y, hw + 1);
       }
       ctx.fill();
       break;
     }
-    case 'chalk': {
-      const pat = ctx.createPattern(grainCanvas(color), 'repeat')!;
-      ctx.fillStyle = pat;
+    case 'mop': {
+      // solid core plus fixed bristles: the gaps between bristles leave streaks
+      ctx.fillStyle = color;
+      ctx.beginPath();
       for (const s of stamps) {
-        const r = Math.max(0.5, s.size / 2);
-        ctx.globalAlpha = BRUSHES.chalk.stampAlpha * s.alpha;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        b.add(s.x, s.y, r + 1);
+        const r = Math.max(1, s.size / 2);
+        const core = r * 0.22;
+        ctx.moveTo(s.x + core, s.y);
+        ctx.arc(s.x, s.y, core, 0, Math.PI * 2);
+        for (const br of bristles(s.key ?? 1)) {
+          const bx = s.x + br.u * r * 0.92,
+            by = s.y + br.v * r * 0.92;
+          const w = Math.max(0.5, br.w * r);
+          ctx.moveTo(bx + w, by);
+          ctx.arc(bx, by, w, 0, Math.PI * 2);
+        }
+        b.add(s.x, s.y, r + 2);
       }
+      ctx.fill();
       break;
     }
-    case 'air': {
-      for (const s of stamps) {
-        const d = Math.max(2, Math.round(s.size));
-        ctx.globalAlpha = BRUSHES.air.stampAlpha * s.alpha;
-        ctx.drawImage(softStamp(d, color), s.x - d / 2, s.y - d / 2);
-        b.add(s.x, s.y, d / 2 + 1);
-      }
-      break;
-    }
-    case 'spray': {
+    case 'can': {
+      // gaussian particle cloud with a little overspray
       ctx.fillStyle = color;
       for (const s of stamps) {
         const r = s.size / 2;
-        const rnd = mulberry(s.seed);
-        const n = Math.max(3, Math.round(r * 0.9));
-        const dot = r > 30 ? 2 : 1;
+        const rnd = mulberry(s.seed * 7919 + 13);
+        const n = Math.min(320, Math.round(8 + r * 3.2 * (0.35 + 0.65 * s.alpha)));
+        const dot = Math.max(0.6, Math.min(2.2, r / 22));
+        ctx.globalAlpha = 0.55 + 0.45 * s.alpha;
         for (let i = 0; i < n; i++) {
-          const a = rnd() * Math.PI * 2,
-            rr = Math.sqrt(rnd()) * r;
-          ctx.fillRect(Math.floor(s.x + Math.cos(a) * rr), Math.floor(s.y + Math.sin(a) * rr), dot, dot);
+          const far = rnd() < 0.08;
+          const k = far ? 0.75 : 0.36;
+          const x = s.x + gauss(rnd) * r * k,
+            y = s.y + gauss(rnd) * r * k;
+          const dd = dot * (0.5 + rnd());
+          ctx.fillRect(x - dd / 2, y - dd / 2, dd, dd);
         }
-        b.add(s.x, s.y, r + 2);
+        b.add(s.x, s.y, r * 1.6 + 3);
       }
       break;
     }
@@ -206,6 +243,7 @@ export class StrokeBuilder {
   private travelled = 0;
   private simP = 0.5;
   private seed = 1;
+  private key = (Math.random() * 1e9) | 0;
   // pixel-perfect state
   private pxLast: { x: number; y: number } | null = null;
   private pxPending: { x: number; y: number }[] = [];
@@ -283,7 +321,7 @@ export class StrokeBuilder {
 
   private stamp(x: number, y: number, p: number): Stamp {
     const { sizeK, alphaK } = this.pressureAt(p);
-    const s: Stamp = { x, y, size: this.set.size * sizeK, alpha: alphaK, seed: this.seed++ };
+    const s: Stamp = { x, y, size: this.set.size * sizeK, alpha: alphaK, seed: this.seed++, key: this.key };
     this.stamps.push(s);
     return s;
   }
@@ -297,11 +335,10 @@ export class StrokeBuilder {
     if (!this.pxLast) {
       this.pxLast = { x, y };
       this.last = { x: pt.x, y: pt.y, p: pt.p, t: pt.t };
-      if (size <= 1 && this.pixelPerfect && this.def.id !== 'spray') this.pxPending.push({ x, y });
+      if (size <= 1 && this.pixelPerfect && this.def.id === 'pixel') this.pxPending.push({ x, y });
       else out.push(this.stamp(x + 0.5, y + 0.5, 1));
       return out;
     }
-    if (this.def.id === 'spray') return this.addSprayAlong(pt);
     let x0 = this.pxLast.x,
       y0 = this.pxLast.y;
     const dx = Math.abs(x - x0),
@@ -326,7 +363,7 @@ export class StrokeBuilder {
     }
     this.pxLast = { x, y };
     this.last = { x: pt.x, y: pt.y, p: pt.p, t: pt.t };
-    if (size <= 1 && this.pixelPerfect) {
+    if (size <= 1 && this.pixelPerfect && this.def.id === 'pixel') {
       for (const q of pts) {
         this.pxPending.push(q);
         // If the pending trio forms an L, drop the corner pixel.
@@ -346,23 +383,6 @@ export class StrokeBuilder {
       return out;
     }
     for (const q of pts) out.push(this.stamp(q.x + 0.5, q.y + 0.5, 1));
-    return out;
-  }
-
-  private addSprayAlong(pt: InPt): Stamp[] {
-    const out: Stamp[] = [];
-    const a = this.last!;
-    const len = Math.hypot(pt.x - a.x, pt.y - a.y);
-    const step = Math.max(1, this.set.size * this.def.spacing);
-    let d = this.residual || step;
-    while (d <= len) {
-      const t = d / len;
-      out.push(this.stamp(a.x + (pt.x - a.x) * t, a.y + (pt.y - a.y) * t, 1));
-      d += step;
-    }
-    this.residual = d - len;
-    this.last = { x: pt.x, y: pt.y, p: pt.p, t: pt.t };
-    this.pxLast = { x: Math.floor(pt.x), y: Math.floor(pt.y) };
     return out;
   }
 

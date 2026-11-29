@@ -10,16 +10,6 @@ export interface Palette {
 /** 28 colours = two rows of 14, the classic paint colour box. */
 export const BUILTIN_PALETTES: Palette[] = [
   {
-    id: 'classic',
-    name: 'CLASSIC',
-    colors: [
-      '#000000', '#808080', '#800000', '#808000', '#008000', '#008080', '#000080',
-      '#800080', '#808040', '#004040', '#0080FF', '#004080', '#8000FF', '#804000',
-      '#FFFFFF', '#C0C0C0', '#FF0000', '#FFFF00', '#00FF00', '#00FFFF', '#0000FF',
-      '#FF00FF', '#FFFF80', '#00FF80', '#80FFFF', '#8080FF', '#FF0080', '#FF8040',
-    ],
-  },
-  {
     id: 'wide',
     name: 'WIDE',
     colors: [
@@ -27,6 +17,16 @@ export const BUILTIN_PALETTES: Palette[] = [
       '#F2D21B', '#F59A1B', '#E5531A', '#D7263D', '#B0306A', '#8C5A3C', '#C9B79C',
       '#F7F4EA', '#B79BD6', '#8EA2E8', '#7EC4F0', '#7FE0D0', '#8ED6A1', '#CBE58A',
       '#FBEA8C', '#FBC98A', '#F6A27E', '#F28B97', '#E79BC3', '#C79A7E', '#6E6A64',
+    ],
+  },
+  {
+    id: 'classic',
+    name: 'CLASSIC',
+    colors: [
+      '#000000', '#808080', '#800000', '#808000', '#008000', '#008080', '#000080',
+      '#800080', '#808040', '#004040', '#0080FF', '#004080', '#8000FF', '#804000',
+      '#FFFFFF', '#C0C0C0', '#FF0000', '#FFFF00', '#00FF00', '#00FFFF', '#0000FF',
+      '#FF00FF', '#FFFF80', '#00FF80', '#80FFFF', '#8080FF', '#FF0080', '#FF8040',
     ],
   },
   {
