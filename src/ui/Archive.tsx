@@ -32,6 +32,8 @@ export function Archive() {
   const [sel, setSel] = createSignal<Set<string>>(new Set());
   const [renaming, setRenaming] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal('');
+  // destroy needs a second press (no browser dialogs)
+  const [arming, setArming] = createSignal<string | null>(null);
   const [pages, { refetch }] = createResource(
     () => [archiveTick(), tab()] as const,
     async ([, t]) => {
@@ -211,13 +213,19 @@ export function Archive() {
                         <Key
                           small
                           icon="x"
-                          cap="brick"
+                          legend={arming() === r.id ? 'SURE?' : undefined}
+                          cap={arming() === r.id ? 'red' : 'brick'}
                           onPress={async () => {
-                            if (!confirm(`Destroy "${r.title}" permanently?`)) return;
+                            if (arming() !== r.id) {
+                              setArming(r.id);
+                              setTimeout(() => setArming((a) => (a === r.id ? null : a)), 2500);
+                              return;
+                            }
+                            setArming(null);
                             await destroyPage(r.id);
                             refetch();
                           }}
-                          title="Destroy now"
+                          title="Destroy now (press twice)"
                           cluster="panel"
                         />
                       </>

@@ -1,13 +1,20 @@
 import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 import { VitePWA } from 'vite-plugin-pwa';
+import { viteSingleFile } from 'vite-plugin-singlefile';
+
+// ARTIFACT=1 builds one self-contained HTML file (fonts, CSS, JS, worker inlined),
+// with no service worker, for hosting as a claude.ai artifact.
+const artifact = !!process.env.ARTIFACT;
 
 // GitHub Pages serves the app from /sketch/. Override with BASE=/ for other hosts.
-const base = process.env.BASE ?? '/sketch/';
+const base = artifact ? './' : (process.env.BASE ?? '/sketch/');
 
 export default defineConfig({
   base,
-  plugins: [
+  plugins: artifact
+    ? [solid(), viteSingleFile()]
+    : [
     solid(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -35,6 +42,6 @@ export default defineConfig({
     }),
   ],
   worker: { format: 'es' },
-  build: { target: 'es2022', sourcemap: false },
+  build: { target: 'es2022', sourcemap: false, outDir: artifact ? 'dist-artifact' : 'dist' },
   test: { environment: 'node', include: ['tests/unit/**/*.test.ts'] },
 } as any);

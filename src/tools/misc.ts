@@ -6,18 +6,30 @@ import { Bounds, type Rect } from '../engine/geom';
 import { hexToRgb } from '../color/color';
 import type { FillResult } from './fill';
 import type { Handle } from '../engine/transformbox';
+import FillWorker from './fill.worker.ts?worker&inline';
+import { floodFill } from './fill';
 
 let worker: Worker | null = null;
+let workerFailed = false;
 let seq = 0;
 const pending = new Map<number, (r: FillResult | null) => void>();
-function fillWorker() {
-  if (!worker) {
-    worker = new Worker(new URL('./fill.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e) => {
-      const cb = pending.get(e.data.id);
-      pending.delete(e.data.id);
-      cb?.(e.data.res);
-    };
+/** The fill worker is inlined as a blob so it also runs where only blob: workers are allowed. */
+function fillWorker(): Worker | null {
+  if (!worker && !workerFailed) {
+    try {
+      worker = new FillWorker();
+      worker.onmessage = (e) => {
+        const cb = pending.get(e.data.id);
+        pending.delete(e.data.id);
+        cb?.(e.data.res);
+      };
+      worker.onerror = () => {
+        workerFailed = true;
+        worker = null;
+      };
+    } catch {
+      workerFailed = true;
+    }
   }
   return worker;
 }
@@ -67,9 +79,17 @@ export class FillTool implements Tool {
       contiguous: opts.contiguous,
       grow: true,
     };
-    const transfer = [dest.buffer as ArrayBuffer];
-    if (target) transfer.push(target.buffer as ArrayBuffer);
-    fillWorker().postMessage(msg, transfer);
+    const w = fillWorker();
+    if (w) {
+      const transfer = [dest.buffer as ArrayBuffer];
+      if (target) transfer.push(target.buffer as ArrayBuffer);
+      w.postMessage(msg, transfer);
+    } else {
+      // no worker available: fill on the main thread
+      const res = floodFill({ ...msg, target: target ?? dest, color: [r, g, b, 255] });
+      pending.get(id)?.(res);
+      pending.delete(id);
+    }
     e.cfg.noteColorUsed(hex);
   }
 
