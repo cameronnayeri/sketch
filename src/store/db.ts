@@ -23,6 +23,8 @@ export interface PageRecord {
   activeIndex: number;
   snapRects: Rect[];
   thumb: Blob | null;
+  /** Revision at which each layer's blob was last written (sync uploads only newer ones). */
+  layerRevs?: Record<string, number>;
   /** Set when moved to the bin. */
   deletedAt?: number;
 }
@@ -60,6 +62,10 @@ export function db() {
 }
 
 export const blobKey = (pageId: string, layerId: string) => `${pageId}/${layerId}`;
+
+export async function allPages(): Promise<PageRecord[]> {
+  return (await db()).getAll('pages');
+}
 
 export async function listPages(includeDeleted = false): Promise<PageRecord[]> {
   const all = await (await db()).getAllFromIndex('pages', 'updatedAt');

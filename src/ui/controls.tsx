@@ -226,13 +226,13 @@ export function Fader(props: {
 }
 
 /** Teal readout on a dark screen, flickers when its value changes. */
-export function Readout(props: { label?: string; value: string | number; class?: string; width?: string; title?: string }) {
+export function Readout(props: { label?: string; value: string | number; class?: string; width?: string; title?: string; still?: boolean }) {
   let el!: HTMLSpanElement;
   createEffect(
     on(
       () => props.value,
       () => {
-        if (!el) return;
+        if (!el || props.still) return;
         el.classList.remove('flick');
         void el.offsetWidth;
         el.classList.add('flick');

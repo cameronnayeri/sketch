@@ -1499,6 +1499,20 @@ textarea {
 }
 
 /* settings */
+.set-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--screen);
+  border: 1px solid #22201b;
+  color: var(--teal);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 5px 6px;
+  outline: none;
+}
+.set-input:focus {
+  border-color: var(--red);
+}
 .set-cols {
   flex: 1;
   overflow-y: auto;
@@ -1599,8 +1613,31 @@ textarea {
     --right-w: 224px;
     --left-w: 116px;
   }
-  .recent-block {
+  .recent-block,
+  .page-dims,
+  .odometer {
     display: none;
+  }
+  .top {
+    gap: 10px;
+  }
+  .bottom {
+    gap: 12px;
+  }
+  .palette-grid {
+    grid-template-columns: repeat(var(--cols), 18px);
+    grid-auto-rows: 18px;
+    gap: 3px;
+  }
+  .size-block {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .size-presets {
+    gap: 3px;
+  }
+  .size-key .cap {
+    min-width: 0 !important;
   }
 }
 @media (max-width: 920px) {

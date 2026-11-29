@@ -24,6 +24,7 @@ export class BrushTool implements Tool {
   private lastPt: PointerInfo | null = null;
   private length = 0;
   // hold-to-snap state
+  private lastSpeedEmit = 0;
   private snapped: { base: Shape; shape: Shape; anchor: Pt; hold: Pt; style: ShapeStyle; label: string } | null = null;
   private stroking = false;
   private settings!: BrushSettings;
@@ -87,7 +88,14 @@ export class BrushTool implements Tool {
   move(ev: PointerInfo) {
     if (!this.stroking || !this.builder || !this.smoother) return;
     if (this.snapped) return this.moveSnapped(ev);
-    if (this.lastPt) this.length += dist(this.lastPt, ev);
+    if (this.lastPt) {
+      const d = dist(this.lastPt, ev);
+      this.length += d;
+      if (ev.t - this.lastSpeedEmit > 30) {
+        this.e.emit('speed', { v: (d * this.e.vp.scale) / Math.max(1, ev.t - this.lastPt.t) });
+        this.lastSpeedEmit = ev.t;
+      }
+    }
     this.lastPt = ev;
     this.raw.push({ x: ev.x, y: ev.y });
     if (Math.hypot(ev.sx - this.holdAnchor.x, ev.sy - this.holdAnchor.y) > 4) {

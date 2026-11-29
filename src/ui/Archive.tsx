@@ -7,6 +7,7 @@ import { download, exportLibrary, pagePng, safeName } from '../export/export';
 import { loadPage } from '../store/autosave';
 import { makeZip } from '../export/zip';
 import { sfx } from '../fx/audio';
+import { kickSync } from '../sync/setup';
 
 const urls = new Map<string, { url: string; blob: Blob }>();
 function thumbUrl(r: PageRecord) {
@@ -78,6 +79,7 @@ export function Archive() {
       if (id === engine.page.meta.id) continue;
       await binPage(id);
     }
+    kickSync();
     sfx.powerDown();
     setSel(new Set<string>());
     refetch();
@@ -178,6 +180,7 @@ export function Archive() {
                       rec.title = v.slice(0, 48);
                       rec.rev++;
                       await putPage(rec);
+                      kickSync();
                       if (r.id === engine.page.meta.id) {
                         engine.page.meta.title = rec.title;
                         setU('title', rec.title);
@@ -199,6 +202,7 @@ export function Archive() {
                           icon="restore"
                           onPress={async () => {
                             await restorePage(r.id);
+                            kickSync();
                             refetch();
                           }}
                           title="Restore"
@@ -236,6 +240,7 @@ export function Archive() {
                       disabled={r.id === engine.page.meta.id}
                       onPress={async () => {
                         await binPage(r.id);
+                        kickSync();
                         sfx.powerDown();
                         flash('BINNED');
                         refetch();

@@ -352,8 +352,12 @@ export class Engine {
         this.schedule();
         return;
       }
-      if (this.live.kind !== 'text' || tool !== 'text') this.commitLive();
-      else this.commitLive();
+      const wasText = this.live.kind === 'text';
+      this.commitLive();
+      if (wasText && tool === 'text') {
+        this.gesture = null;
+        return;
+      }
     }
     this.gesture = { kind: 'tool' };
     this.tools[tool].down(info);

@@ -46,7 +46,11 @@ export class Compositor {
       this.scratch = makeCanvas(width, height);
       this.sctx = ctx2d(this.scratch);
     }
-    this.below = this.above = null;
+    // allocate the stroke caches now so the first stroke doesn't pay for it
+    this.below = makeCanvas(width, height);
+    this.above = makeCanvas(width, height);
+    ctx2d(this.below).clearRect(0, 0, 1, 1);
+    ctx2d(this.above).clearRect(0, 0, 1, 1);
   }
 
   private checkerPattern(ctx: CanvasRenderingContext2D) {

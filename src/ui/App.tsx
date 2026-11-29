@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Match, onMount, Show, Switch } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Match, on, onMount, Show, Switch } from 'solid-js';
 import { S, setS, U, setU, palette, sizeOwner, setSize, noteColor, flash } from '../state';
 import { BRUSHES, BRUSH_ORDER } from '../brushes/brushes';
 import type { ToolId } from '../engine/types';
@@ -53,6 +53,14 @@ export function App() {
     }
     const skip = () => setU('booting', false);
     window.addEventListener('pointerdown', skip, { once: true });
+    // a live shape picks up colour, brush, size and fill-mode changes as they happen
+    createEffect(
+      on(
+        () => [S.primary, S.secondary, S.brush, S.brushes[S.brush].size, S.brushes[S.brush].opacity, S.eraser.size, S.shape.mode],
+        () => engine.live?.kind === 'shape' && engine.refreshLive(),
+        { defer: true },
+      ),
+    );
   });
 
   return (
@@ -144,8 +152,8 @@ function TopStrip() {
             <span class="readout-val flick">{U.message}</span>
           </span>
         </Show>
-        <Readout label="X" value={U.cursor.inside ? String(U.cursor.x).padStart(4, '0') : '----'} width="4ch" />
-        <Readout label="Y" value={U.cursor.inside ? String(U.cursor.y).padStart(4, '0') : '----'} width="4ch" />
+        <Readout label="X" still value={U.cursor.inside ? String(U.cursor.x).padStart(4, '0') : '----'} width="4ch" />
+        <Readout label="Y" still value={U.cursor.inside ? String(U.cursor.y).padStart(4, '0') : '----'} width="4ch" />
         <Readout label="SZ" value={String(sizeOwner().size).padStart(3, '0')} width="3ch" />
         <span class="save-slot" title={`Autosave: ${U.save}`}>
           <Lamp on={U.save === 'saving' || U.save === 'saved'} color={U.save === 'error' ? 'red' : U.save === 'pending' ? 'amber' : 'teal'} blink={U.save === 'saved' ? Date.now() : 0} />

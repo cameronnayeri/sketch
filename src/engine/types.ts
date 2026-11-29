@@ -58,6 +58,7 @@ export interface EngineEvents {
   layers: void;
   change: void;
   stroke: { length: number };
+  speed: { v: number };
   fill: { area: number };
   snap: { label: string };
   guide: void;

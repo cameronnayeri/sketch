@@ -43,6 +43,7 @@ export interface Persisted {
   prefs: Prefs;
   keymap: Record<string, string>;
   lastPageId: string | null;
+  sync: { url: string; anonKey: string; email: string };
 }
 
 export const DEFAULT_KEYMAP: Record<string, string> = {
@@ -180,6 +181,7 @@ function defaults(): Persisted {
     },
     keymap: { ...DEFAULT_KEYMAP },
     lastPageId: null,
+    sync: { url: '', anonKey: '', email: '' },
   };
 }
 
@@ -201,6 +203,7 @@ function load(): Persisted {
       shape: { ...d.shape, ...(s.shape ?? {}) },
       prefs: { ...d.prefs, ...(s.prefs ?? {}), surprises: { ...d.prefs.surprises, ...(s.prefs?.surprises ?? {}) } },
       keymap: { ...d.keymap, ...(s.keymap ?? {}) },
+      sync: { ...d.sync, ...(s.sync ?? {}) },
       palettes: s.palettes?.length ? s.palettes : d.palettes,
     };
   } catch {
@@ -245,6 +248,9 @@ export const [U, setU] = createStore({
   mirror: false,
   inverted: false,
   rightOpen: true,
+  sync: 'off' as 'off' | 'idle' | 'syncing' | 'queued' | 'error' | 'offline',
+  syncUser: '',
+  syncError: '',
 });
 
 export const [archiveTick, setArchiveTick] = createSignal(0);

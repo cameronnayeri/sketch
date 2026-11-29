@@ -13,6 +13,7 @@ import { copyCanvas } from '../export/export';
 import { sendToShiny, outboxCount } from '../export/shiny';
 import { rgbToHsv } from '../color/color';
 import type { ShapeKind } from '../snap/shape';
+import { kickSync, startSync } from '../sync/setup';
 
 export let engine: Engine;
 export let autosave: Autosave;
@@ -55,7 +56,9 @@ export async function initEngine(stage: HTMLElement) {
     flash(msg, 'warn');
     sfx.error();
   });
+  e.on('speed', ({ v }) => S.prefs.fxIntensity >= 3 && sfx.brush(v));
   e.on('stroke', () => {
+    sfx.brushStop();
     setU('strokes', U.strokes + 1);
     clearTimeout(strokesSaveTimer);
     strokesSaveTimer = window.setTimeout(() => kvSet('strokes', U.strokes), 2000);
@@ -81,6 +84,7 @@ export async function initEngine(stage: HTMLElement) {
   };
   autosave.onSaved = async (rec) => {
     setS('lastPageId', rec.id);
+    kickSync();
     setArchiveTick((n) => n + 1);
     if (rec.rev === 1 && S.prefs.surprises.milestones) {
       const n = (await listPages()).length;
@@ -98,7 +102,26 @@ export async function initEngine(stage: HTMLElement) {
   syncLayers();
   syncPage();
   bindPasteDrop();
+  startSync(syncHooks).catch((err) => console.warn('sync setup failed', err));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden' || !S.prefs.autoShiny || !engine.history.undoStack.length) return;
+    sendToShiny(engine.page, palette().name).catch(() => {});
+  });
 }
+
+export const syncHooks = {
+  flush: () => autosave.flush(),
+  openPageId: () => engine.page.meta.id,
+  isDirty: () => autosave.state === 'pending' || autosave.state === 'saving' || !!engine.live,
+  reloadOpenPage: async () => {
+    const rec = await getPage(engine.page.meta.id);
+    if (!rec || rec.deletedAt) return;
+    const page = await loadPage(rec);
+    engine.setPage(page);
+    autosave.reset(page, true);
+    flash('UPDATED FROM SYNC');
+  },
+};
 
 function syncLayers() {
   const p = engine.page;

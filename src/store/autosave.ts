@@ -78,6 +78,7 @@ export class Autosave {
     this.set('saving');
     try {
       const writes: Promise<void>[] = [];
+      const written: string[] = [];
       for (const l of page.layers) {
         if (this.saved.get(l.id) === l.version) continue;
         const v = l.version;
@@ -85,6 +86,7 @@ export class Autosave {
           l.canvas.convertToBlob({ type: 'image/png' }).then(async (blob) => {
             await putBlob(page.meta.id, l.id, blob);
             this.saved.set(l.id, v);
+            written.push(l.id);
           }),
         );
       }
@@ -95,6 +97,8 @@ export class Autosave {
       );
       const prev = await getPage(page.meta.id);
       page.meta.rev = Math.max(page.meta.rev, prev?.rev ?? 0) + 1;
+      const layerRevs: Record<string, number> = {};
+      for (const l of page.layers) layerRevs[l.id] = written.includes(l.id) ? page.meta.rev : (prev?.layerRevs?.[l.id] ?? page.meta.rev);
       const rec: PageRecord = {
         id: page.meta.id,
         title: page.meta.title,
@@ -109,6 +113,7 @@ export class Autosave {
         activeIndex: page.activeIndex,
         snapRects: page.snapRects.slice(-200),
         thumb: await thumbnail(page),
+        layerRevs,
       };
       await putPage(rec);
       this.set(this.dirty ? 'pending' : 'saved');

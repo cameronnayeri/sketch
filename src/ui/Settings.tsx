@@ -4,6 +4,22 @@ import { comboOf, engine } from './actions';
 import { Key, Silk, Scrub, Fader } from './controls';
 import { sfx } from '../fx/audio';
 import { exportLibrary } from '../export/export';
+import { sendLink, signOutSync, startSync, syncNow } from '../sync/setup';
+import { syncHooks } from './actions';
+
+function Field(props: { value: string; placeholder: string; onChange: (v: string) => void; secret?: boolean }) {
+  return (
+    <input
+      class="set-input"
+      type={props.secret ? 'password' : 'text'}
+      value={props.value}
+      placeholder={props.placeholder}
+      spellcheck={false}
+      onKeyDown={(e) => e.stopPropagation()}
+      onChange={(e) => props.onChange(e.currentTarget.value.trim())}
+    />
+  );
+}
 
 function Row(props: { label: string; children: JSX.Element; hint?: string }) {
   return (
@@ -153,6 +169,38 @@ export function Settings() {
           <Row label="OUTBOX">
             <span class="readout-val">{U.outbox} WAITING</span>
           </Row>
+
+          <Silk>SYNC</Silk>
+          <Row label="STATUS" hint={U.syncError || (U.syncUser ? 'Signed in as ' + U.syncUser : 'Local only. See docs/supabase.sql to set up')}>
+            <span class="readout-val">{U.sync.toUpperCase()}</span>
+            <Show when={U.syncUser}>
+              <Key small legend="SYNC NOW" onPress={() => syncNow()} cluster="panel" />
+              <Key small legend="SIGN OUT" onPress={() => signOutSync()} cluster="panel" />
+            </Show>
+          </Row>
+          <Row label="SUPABASE URL">
+            <Field value={S.sync.url} placeholder="https://xxxx.supabase.co" onChange={(v) => setS('sync', 'url', v)} />
+          </Row>
+          <Row label="ANON KEY" hint="Public key; data is protected by row-level security">
+            <Field value={S.sync.anonKey} placeholder="eyJ…" secret onChange={(v) => setS('sync', 'anonKey', v)} />
+          </Row>
+          <Show when={!U.syncUser}>
+            <Row label="EMAIL" hint="A sign-in link arrives by email and returns here">
+              <Field value={S.sync.email} placeholder="you@…" onChange={(v) => setS('sync', 'email', v)} />
+              <Key
+                small
+                legend="SEND LINK"
+                disabled={!S.sync.url || !S.sync.anonKey || !S.sync.email}
+                onPress={() =>
+                  sendLink(S.sync.email)
+                    .then(() => flash('LINK SENT'))
+                    .catch(() => flash('LINK FAILED', 'warn'))
+                }
+                cluster="panel"
+              />
+              <Key small legend="RETRY" onPress={() => startSync(syncHooks)} cluster="panel" />
+            </Row>
+          </Show>
 
           <Silk>DATA</Silk>
           <Row label="LIBRARY" hint="Every page as PNG + layers + manifest">
